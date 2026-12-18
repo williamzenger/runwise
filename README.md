@@ -1,0 +1,85 @@
+# Runwise Dispatcher Portal v1.5
+
+A single-user Australian freight dispatcher running on one computer. Local planning data stays in SQLite. No account, Supabase project or external map key is required.
+
+## Start in VS Code
+
+Use Node.js 22.13 or later with npm. From the repository root in **Terminal → New Terminal**, run the following commands. You only need `npm ci` after cloning or when the lockfile changes.
+
+```sh
+cd runwise
+npm ci
+npm run dev
+```
+
+Open the [local workspace](http://127.0.0.1:8765/Runwise.html). Use the exact host printed in the terminal. Changes to JavaScript and CSS reload the page, so finish entering data before editing code. Stop the server with Ctrl+C in the terminal that started it. On macOS, use `PORT=8766 npm run dev` if another application has the default port. Both ports use the same local database by default.
+
+Node may display an experimental warning for its built-in SQLite module. You can use `npm start` as an alias for `npm run dev`.
+
+## First dispatch
+
+1. Open **Setup**. Enter your company, dispatcher and depot. Type a street number and name or paste a full Australian address. Select a suggestion with the mouse or arrow keys and Enter. Refine by suburb or postcode. Confirm unit and entrance against the booking.
+2. Add vehicles and drivers separately. Manage trailers under **Vehicles → Trailers**. Choose **Assign** on a vehicle to assign a driver and, for a prime mover, a semi-trailer. Select **Today only** for relief cover or save the regular pairing for new planning days. Clear any previous assignment first. A standard Tautliner starts at 22 pallet spaces. Confirm the actual trailer capacity. The fleet CSV can still load regular pairs. Leave driver names blank for unpaired vehicles, and leave pallet spaces blank for vans and prime movers. Older combined prime movers receive a separate trailer profile.
+3. Use **Freight** and select **Both**, **Pickup** or **Delivery**. Click **Freight** in the table to sort by task type and cargo summary. Click again to reverse the order. Enter a connote or leave it blank to generate one. For bulk entry, download the blank CSV template from **Import**. Import CSV or the first worksheet of an XLSX file, up to 500 item rows and 2 MB. Repeat the connote with identical contact and task fields to group different item types. Weights are per unit. Changing the item type resets suggested dimensions and weight while retaining quantity. Verify these estimates before saving.
+4. Open **Dispatch → Optimise** and review before applying, or create a run manually. Inspect the stop sequence, timing and equipment warnings.
+5. **Review & publish** protects existing stops. In **Published**, drop an unassigned job onto a run or use **Add jobs** to select or create a consignment. New stops go after the existing visits, before the return leg. Runwise rechecks the entire planned load, vehicle, pickup windows and turnaround. The version increases when jobs are added. Verify the driver has delivery freight on board and share the revised sheet. No live driver progress is recorded. Open a published run sheet and choose **Print A4 PDF** for a compact checklist with up to 50 connotes per page. The full sheet and CSV include contacts and instructions. Distribute it manually. The portal does not send messages to driver devices.
+
+Use the pencil on a run card to change its vehicle, departure, driving buffer and service allowance. The driver follows the vehicle assignment. On an unlocked draft, add unassigned freight or move and remove stops before saving. Removing a stop unassigns all its connotes. For a published run, confirm it has not departed before revising equipment or timing. Use **Add jobs** for additional stops. Share the new revision manually and withdraw the old sheet.
+
+Runwise uses one depot. Select the depot name to edit it on a day without locked or published runs. The setup checklist disappears after first publication and stays hidden on new planning days. Existing secondary depot records are retained in SQLite and excluded from the portal.
+
+Each time window field is optional. The picker advances by 15 minutes and retains imported times on edit. A deadline alone displays as **By**. Contact name and phone are required for bookings and manifests. Record pallet jack requirements and forklift availability separately. Legacy tail lift requirements are retained on existing jobs. Tail lift vehicles are assumed to carry a pallet jack. Optional columns include ForkliftOnSite and `PalletJack` (Yes/No). The paper sheet shows one row per connote with cargo and special requirements.
+
+Use **Planning days** to select a date. The computer’s local time determines the default day. A new day inherits saved depot and fleet settings. Orders, runs and vehicle availability start fresh. Existing saved days retain their own settings.
+
+
+## Daily operations
+
+The local **Driver PDA** panel simulates a handheld device within the dispatcher session. Submit a pre-start with rego, odometer and condition. A reported defect blocks dispatch until a ready inspection. View reports under **Vehicles → Profile**. Pending checks are visible and do not block planning. No physical device connection or background sync is configured.
+
+Report failed published jobs in **Driver PDA**. Review notes in **Customers** and confirm weekday closing times. A confirmed time blocks arrival at or after closing at that business and street address. Verify suggested times manually. A failure report records feedback and leaves the published job in place.
+
+Business lookup checks addressed OpenStreetMap records and selected [Northline branches](https://www.northline.com.au/locations/) against G-NAF. Customer history is depot-specific. Confirm the site, contact details and unit before dispatch. Public directory coverage is partial. Trailer names follow [Freighter](https://www.freighter.com.au/brands/freighter/) and [Southern Cross](https://scteg.com.au/trailers/aboutus.php).
+
+## Local storage and backup
+
+- The default database is `~/.runwise/dispatch.sqlite`, outside the Git repository. It stores a JSON snapshot for each planning day and separate default settings. Query the `freight` and `runs` SQL views for analysis.
+- Wait for **Saved locally**. Use one editing tab. A stale save is rejected. If saving fails, download the recovery JSON before reloading. Recovery JSON is for manual recovery and cannot be imported as a freight CSV.
+- For a backup, stop all Runwise servers, then copy the SQLite file to a protected backup location. Keep the original safe before restoring. Protect the database, exports and backups as customer data. No application-level encryption, user accounts, cloud replication or automated backups are configured.
+- Use a different path for development with `RUNWISE_DB=/path/to/test.sqlite PORT=8766 npm run dev`. Keep databases out of source control. The server listens only on 127.0.0.1. Do not expose it as a shared or public service.
+
+## Australian address and road data
+
+The local workspace uses four user files in `~/.runwise`. The files are outside Git and separate from dispatch records. To set up another computer, copy `addresses.sqlite`, `roads.sqlite` and `map.sqlite` plus `business.sqlite` from the same installation or build them from the following sources with the server stopped.
+
+- The [November 2026 G-NAF GDA2020 PSV ZIP](https://data.gov.au/data/dataset/geocoded-national-address-file-g-naf) supplies numbered streets, suburbs and postcodes. G-NAF © Geoscape Australia licensed by the Commonwealth of Australia under the [Open G-NAF EULA](https://data.gov.au/data/dataset/geocoded-national-address-file-g-naf/resource/09f74802-08b1-4214-a6ea-3591b2753d30). The index groups units by street number and uses representative coordinates. Unit prefixes are retained as entered. Some lots, buildings and new addresses may be missing. Check the customer booking independently. For sending mail, verify deliverability using a secondary source.
+- The [Geofabrik Australia PBF](https://download.geofabrik.de/australia-oceania/australia.html) supplies road tiles and place names. © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). The regional graph retains one-way rules and selected turn restrictions. Rebuilding with another snapshot may change distances and estimates.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install duckdb osmium
+.venv/bin/python scripts/index-addresses.py /path/to/gnaf.zip
+.venv/bin/python scripts/index-roads.py /path/to/australia.osm.pbf
+ .venv/bin/python scripts/index-business.py /path/to/australia.osm.pbf
+node --max-old-space-size=3000 scripts/index-map.js
+```
+
+## Developer guide
+
+| Change | Files |
+| --- | --- |
+| First dispatch, workspace, date and saved status | `src/setup.js`, `src/workspace.js` |
+| Local API, version checks and database | `scripts/server.js`, `scripts/database.js` |
+| Dispatch board and runs | `src/dispatch.js`, `src/runs.js` |
+| Freight, validation and import | `src/freight.js`, `src/manifest.js`, `src/import.js` |
+| UI actions and styling | `src/app.js`, `src/actions.js`, `src/style.css` |
+| Fleet, sample day and active state | `src/fleet.js`, `src/model.js`, `src/state.js` |
+| Map, routing, optimisation and ETA | `src/map.js`, `src/router.js`, `src/planner.js`, `src/timing.js` |
+
+Run `npm test` for database, routing, scheduling and simulated interface tests. Open the portal via `npm run dev` for access to local SQLite.
+
+## Map and planning assumptions
+
+Local dispatch uses an Australian road snapshot dated 16 December 2026. The local server provides an Australia-wide offline overview with road detail on zoom. Scroll over the map to zoom about the pointer, drag to pan or resize using the side handles. Double-click a handle to reset it. **Fit map** returns to the active jobs. For routing, new depots load roads within a square reaching 34 km in each direction. Off-map freight can be saved but stays unassigned. To move regions, start with an empty day. Existing Brisbane plans use the original 12 December 2026 road snapshot. Distances include the return leg. Arrival estimates use travel time, pickup waits and stop service allowances. Pickup windows are enforced and preferred delivery windows generate warnings. Planning currently uses a 06:00–18:00 day, a 20-minute turnaround and a maximum of three runs per vehicle. The optimiser uses a heuristic. Confirm loading, route suitability and heavy-vehicle access independently. No live GPS, traffic, closures or driver app integration.
+
+[Brisbane road database](assets/brisbane.json.gz) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via [BBBike](https://download.bbbike.org/osm/bbbike/Brisbane/). Derived database under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Download it from **Road estimates**. See the [Lucide and Feather licences](assets/LICENSE-lucide.txt).

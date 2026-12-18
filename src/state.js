@@ -1,0 +1,22 @@
+// Transient controls are independent of the saved planning day.
+export const ui = {
+  page: "freight",
+  q: "",
+  filter: {},
+  tab: "All",
+  picked: new Set(),
+  focusRun: 0,
+  runTab: "Draft",
+  sort: "",
+  dir: 1,
+  pg: 0,
+  collapsed: new Set(),
+  mobile: "map",
+  panelWidths: {},
+  hist: [],
+  temp: [],
+  formID: "",
+  appendTo: null,
+  pending: null,
+  planning: null,
+};

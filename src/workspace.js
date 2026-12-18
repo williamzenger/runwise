@@ -1,0 +1,122 @@
+import { storageKey } from "./model.js";
+import { setPlanningDay } from "./utils.js";
+
+export const online =
+  typeof location !== "undefined" &&
+  location.protocol === "http:" &&
+  !document.querySelector("meta[name=standalone]");
+const params = new URLSearchParams(online ? location.search : "");
+export const live = online && typeof __RUNWISE_FIXTURES__ === "undefined";
+const parts = new Intl.DateTimeFormat("en-AU", {
+  timeZone: live ? undefined : "Australia/Brisbane",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+}).formatToParts(new Date());
+export const today = ["year", "month", "day"]
+  .map((key) => parts.find((part) => part.type === key).value)
+  .join("-");
+export const date = live ? params.get("date") || today : "2026-12-16";
+export let setupComplete = false;
+const dayUrl = "/api/days/" + date;
+let revision = 0,
+  pending = 0,
+  failure = "",
+  queue = Promise.resolve();
+export let dates = [];
+export function status() {
+  return !live
+    ? "Demo"
+    : failure
+      ? "Not saved"
+      : pending
+        ? "Saving…"
+        : revision
+          ? "Saved locally"
+          : "Local";
+}
+function update() {
+  const el = document.getElementById("saveStatus");
+  if (el) {
+    el.textContent = status();
+    el.classList.toggle("unsaved", !!failure);
+  }
+}
+export async function loadDay() {
+  if (!live) {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey));
+    } catch {
+      return null;
+    }
+  }
+  if (!/^\d{4}-\d\d-\d\d$/.test(date)) throw Error("Invalid date. Open /Runwise.html.");
+  setPlanningDay(date);
+  const res = await fetch(dayUrl);
+  if (!res.ok)
+    throw Error("Cannot open local database. Check npm run dev and reload /Runwise.html.");
+  const result = await res.json();
+  revision = result.revision;
+  dates = result.dates;
+  setupComplete = !!result.setupComplete;
+  window.addEventListener("beforeunload", (event) => {
+    if (pending || failure) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
+  if (!Array.isArray(result.data?.orders)) throw Error("Invalid local workspace data.");
+  return result.data;
+}
+export function persist(day) {
+  if (!live) {
+    localStorage.setItem(storageKey, JSON.stringify(day));
+    return;
+  }
+  if (day.runs.some((r) => r.pub)) setupComplete = true;
+  const data = JSON.stringify(day);
+  pending++;
+  update();
+  queue = queue
+    .then(async () => {
+      if (failure) return;
+      const res = await fetch(dayUrl, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: '{"revision":' + revision + ',"data":' + data + "}",
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.status === 409)
+        throw Error("Another tab saved a newer version. Export your work before reloading.");
+      if (!res.ok) throw Error("Local save failed. Export your work before reloading.");
+      revision = (await res.json()).revision;
+      if (!dates.includes(date)) dates.unshift(date);
+    })
+    .catch((err) => {
+      failure = err.message;
+      const banner = document.createElement("div");
+      banner.className = "saveFailure";
+      banner.textContent = "Changes not saved. " + failure + " ";
+      const backup = document.createElement("button");
+      backup.textContent = "Download recovery copy";
+      backup.onclick = async () => {
+        const { db } = await import("./model.js");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: "application/json" }));
+        a.download = "Runwise-recovery-" + date + ".json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      };
+      banner.append(backup);
+      document.body.append(banner);
+    })
+    .finally(() => {
+      pending--;
+      update();
+    });
+  return queue;
+}
+export async function switchDay(target) {
+  await queue;
+  if (!failure) location.assign("/Runwise.html?date=" + encodeURIComponent(target));
+}
