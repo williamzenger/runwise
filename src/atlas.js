@@ -1,3 +1,4 @@
+import {apiFetch} from "./request.js";
 import { levels } from "./levels.js";
 
 // The map camera can leave the routing graph. Keep display tiles separate from
@@ -26,7 +27,7 @@ function request(key, repaint) {
   if (pending.has(key) || cache.has(key) || pending.size >= 6) return;
   const ctrl = new AbortController();
   pending.set(key, ctrl);
-  fetch("/api/map/" + key, { signal: ctrl.signal })
+  apiFetch("/api/map/" + key, { signal: ctrl.signal })
     .then((res) => {
       if (!res.ok) throw Error("Map tiles unavailable");
       return res.json();

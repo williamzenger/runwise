@@ -1,10 +1,11 @@
+import { web } from "./view.js";
 import ICONS from "../assets/icons.json";
 import { ui } from "./state.js";
 import { isPick } from "./model.js";
 import { calc } from "./runs.js";
 import { formatTime } from "./utils.js";
 
-const $ = (id) => document.getElementById(id),
+const $ = (id) => document.getElementById(id) || document.getElementById("rw-" + id),
   el = (s, p = document) => p.querySelector(s),
   all = (s, p = document) => Array.from(p.querySelectorAll(s));
 const escapeHtml = (v) =>
@@ -115,8 +116,9 @@ function pop(target, body) {
 }
 const menuItem = (a, ic, t, id, cl = "") =>
   '<button class="nav ' + cl + '" ' + action(a, id) + ">" + icon(ic, 16) + t + "</button>";
-function modal(t, body, foot = "", cls = "", sub = "") {
+function modal(t, body, foot = "", cls = "", sub = "", screen = "", value = null) {
   closePop();
+  if (web) return web.modal({ title: t, body, foot, cls, sub, screen, value });
   $("overlay").innerHTML =
     '<div class="shade"><div role="dialog" aria-modal="true" class="dialog column ' +
     cls +
@@ -137,7 +139,8 @@ function error(msg) {
   $("err").scrollIntoView({ block: "nearest" });
 }
 function closeModal() {
-  $("overlay").innerHTML = "";
+  if (web) web.close();
+  else $("overlay").innerHTML = "";
   closePop();
 }
 let timeout;

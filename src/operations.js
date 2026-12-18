@@ -1,3 +1,4 @@
+import { web } from "./view.js";
 import { db, vehicleById, orderById, assigned, runTitle } from "./model.js";
 import { bodies, pair, assignPair } from "./roster.js";
 import { weekdays, weekday, remember, suggestedHours } from "./customers.js";
@@ -33,108 +34,127 @@ const back = () => btn("close", "", "Done");
 export function drivers() {
   modal(
     "Drivers",
-    compact("nav", "Vehicles", "vehicles") + db.drivers
-        .map((d, i) => {
-          const v = db.vehicles.find((v) => v.driver === d);
-          return row(
-            d,
-            db.leave.includes(d) ? "On leave" : v?.id || "Available",
-            compact("leave", db.leave.includes(d) ? "Return" : "On leave", i),
-          );
-        })
-        .join(""),
+    web
+      ? ""
+      : compact("nav", "Vehicles", "vehicles") +
+          db.drivers
+            .map((d, i) => {
+              const v = db.vehicles.find((v) => v.driver === d);
+              return row(
+                d,
+                db.leave.includes(d) ? "On leave" : v?.id || "Available",
+                compact("leave", db.leave.includes(d) ? "Return" : "On leave", i),
+              );
+            })
+            .join(""),
     back() +
       btn("fleetImport", "Upload", "Import CSV") +
       btn("addDriver", "Plus", "Add driver", "primary"),
     "wide",
+    "",
+    "drivers",
   );
 }
 function trailers() {
   modal(
     "Semi-trailers",
-    compact("nav", "Back to vehicles", "vehicles") + db.trailers
-        .map((t) =>
-          row(
-            t.id + " · " + t.body,
-            [
-              t.rego,
-              t.cap + " PLT",
-              db.vehicles.find((v) => v.trailer === t.id)?.id || "Unassigned",
-              t.off ? "Offline" : "Available",
-            ]
-              .filter(Boolean)
-              .join(" · "),
-            compact("trailerEdit", "Edit", t.id) +
-              compact("trailerStatus", t.off ? "Restore" : "Offline", t.id),
-          ),
-        )
-        .join(""),
+    web
+      ? ""
+      : compact("nav", "Back to vehicles", "vehicles") +
+          db.trailers
+            .map((t) =>
+              row(
+                t.id + " · " + t.body,
+                [
+                  t.rego,
+                  t.cap + " PLT",
+                  db.vehicles.find((v) => v.trailer === t.id)?.id || "Unassigned",
+                  t.off ? "Offline" : "Available",
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                compact("trailerEdit", "Edit", t.id) +
+                  compact("trailerStatus", t.off ? "Restore" : "Offline", t.id),
+              ),
+            )
+            .join(""),
     back() + btn("trailerEdit", "Plus", "Add semi-trailer", "primary"),
     "wide",
+    "",
+    "trailers",
   );
 }
 function pda() {
   modal(
     "Driver PDA · local simulation",
-    info(
-      "Submit a pre-start or report a failed job. Entries save to this depot and planning day.",
-    ) +
-      db.vehicles
-        .filter((v) => v.driver)
-        .map(
-          (v) =>
-            row(
-              v.driver,
-              v.id +
-                " · " +
-                (v.prestart?.condition || (v.defect ? "Defect • offline" : "Pre-start pending")),
-              compact("pre", "Pre-start", v.id),
-            ) +
-            db.runs
-              .filter((r) => r.pub && r.v === v.id)
-              .flatMap((r) =>
-                r.ids.map((id) =>
-                  row(
-                    id,
-                    orderById(id).name + " · " + runTitle(r),
-                    compact("fail", "Report failure", id),
-                  ),
-                ),
-              )
-              .join(""),
-        )
-        .join(""),
+    web
+      ? ""
+      : info(
+          "Submit a pre-start or report a failed job. Entries save to this depot and planning day.",
+        ) +
+          db.vehicles
+            .filter((v) => v.driver)
+            .map(
+              (v) =>
+                row(
+                  v.driver,
+                  v.id +
+                    " · " +
+                    (v.prestart?.condition ||
+                      (v.defect ? "Defect • offline" : "Pre-start pending")),
+                  compact("pre", "Pre-start", v.id),
+                ) +
+                db.runs
+                  .filter((r) => r.pub && r.v === v.id)
+                  .flatMap((r) =>
+                    r.ids.map((id) =>
+                      row(
+                        id,
+                        orderById(id).name + " · " + runTitle(r),
+                        compact("fail", "Report failure", id),
+                      ),
+                    ),
+                  )
+                  .join(""),
+            )
+            .join(""),
     back(),
     "wide",
+    "",
+    "pda",
   );
 }
 function clients() {
   modal(
     "Customers & feedback",
-    info(
-      "Closing times apply to this business and address every week. Review driver notes before setting a rule.",
-    ) +
-      (db.customers || [])
-        .map((c, i) =>
-          row(
-            c.name,
-            c.addr +
-              ", " +
-              c.sub +
-              " · " +
-              [
-                c.preference,
-                ...Object.entries(c.closing).map(([d, t]) => d + " before " + t),
-                c.reports.at(-1)?.comment,
-              ]
-                .filter(Boolean)
-                .join(" · "),
-            compact("client", "Preferences", c.key),
-          ),
-        )
-        .join(""),
+    web
+      ? ""
+      : info(
+          "Closing times apply to this business and address every week. Review driver notes before setting a rule.",
+        ) +
+          (db.customers || [])
+            .map((c, i) =>
+              row(
+                c.name,
+                c.addr +
+                  ", " +
+                  c.sub +
+                  " · " +
+                  [
+                    c.preference,
+                    ...Object.entries(c.closing).map(([d, t]) => d + " before " + t),
+                    c.reports.at(-1)?.comment,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                compact("client", "Preferences", c.key),
+              ),
+            )
+            .join(""),
     back(),
     "wide",
+    "",
+    "customers",
   );
 }
 const screens = { drivers, trailers, pda, customers: clients };
@@ -293,7 +313,11 @@ export function operations(a, id) {
           tr = v.type === "Prime mover" ? val("tr") : "",
           regular = val("period") !== "Today only";
         pair(db, v, d, tr, regular);
-        done(() => assignPair(v, d, tr, regular), "Assignment saved", () => fleetManager("vehicles"));
+        done(
+          () => assignPair(v, d, tr, regular),
+          "Assignment saved",
+          () => fleetManager("vehicles"),
+        );
         break;
       }
       case "pre":

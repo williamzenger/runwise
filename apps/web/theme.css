@@ -1,0 +1,29 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+@source "../../packages/ui";
+@theme {
+  --color-brand: #205eef;
+}
+#root:has(.account) {
+  display: grid;
+  grid-template-columns: 1fr;
+  place-items: center;
+  background: #f6f8fc;
+}
+.account {
+  padding: 32px;
+  background: white;
+  border: var(--line);
+  border-radius: 18px;
+  max-width: 92vw;
+  width: 395px;
+}
+.account form {
+  display: grid;
+  gap: 16px;
+}
+.account label {
+  display: grid;
+  gap: 7px;
+}

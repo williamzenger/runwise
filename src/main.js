@@ -18,8 +18,8 @@ async function start() {
   const origin = saved?.depot?.origin;
   let networkData;
   if (origin) {
-    document.getElementById("root").textContent =
-      "Loading local roads near " + saved.depot.sub + "…";
+    const loading = document.querySelector(".splash");
+    if (loading) loading.textContent = "Loading local roads near " + saved.depot.sub + "…";
     networkData = await regionalData(origin);
   } else {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
@@ -31,12 +31,6 @@ async function start() {
   fit();
   render();
   if (live && !db.depot && !setupComplete) guide();
-
-  // Development reload is optional and must never block the initial render.
-  if (online && typeof EventSource !== "undefined") {
-    const changes = new EventSource("/esbuild");
-    changes.addEventListener("change", () => location.reload());
-  }
 }
 
 start().catch((error) => {

@@ -6,3 +6,10 @@ dist/
 *.db*
 Runwise-recovery-*.json
 .venv/
+
+.npm-cache/
+.local/
+.DS_Store
+!.env.example
+test-results/
+playwright-report/

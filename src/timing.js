@@ -1,3 +1,4 @@
+import { web } from "./view.js";
 import { customer, closing } from "./customers.js";
 import { combo, addressFields, wireAddress, readAddress } from "./address.js";
 import { makeRouter, useRouter, regionalData } from "./model.js";
@@ -422,27 +423,39 @@ function depotEditor() {
   let canChange = !db.runs.some((r) => r.pub || r.lock);
   modal(
     live && !db.depot ? "Set up depot" : "Edit Depot",
-    '<p>Start and end point for every run · depot local time</p><br><div class="formgrid">' +
-      (live
-        ? combo("company", "Company", db.company, "Search business or depot") +
-          field("Dispatcher", inp("dispatcher", db.dispatcher, "Your name"))
-        : "") +
-      addressFields(site) +
-      "</div><br>" +
-      info(
-        canChange
-          ? "Updating the depot recalculates driving distances and ETAs for all drafts. Choose a suggestion. Local routes cover up to 34 km in each direction around a new depot."
-          : "The current location is fixed for locked or published runs. Edit the depot on a planning day without locked or published runs.",
-      ) +
-      rows([
-        ["Planning day", planningDay],
-        ["Vehicles available", fleet.length - db.off.length],
-        ["Consignments", db.orders.length],
-      ]),
+    web
+      ? ""
+      : '<p>Start and end point for every run · depot local time</p><br><div class="formgrid">' +
+          (live
+            ? combo("company", "Company", db.company, "Search business or depot") +
+              field("Dispatcher", inp("dispatcher", db.dispatcher, "Your name"))
+            : "") +
+          addressFields(site) +
+          "</div><br>" +
+          info(
+            canChange
+              ? "Updating the depot recalculates driving distances and ETAs for all drafts. Choose a suggestion. Local routes cover up to 34 km in each direction around a new depot."
+              : "The current location is fixed for locked or published runs. Edit the depot on a planning day without locked or published runs.",
+          ) +
+          rows([
+            ["Planning day", planningDay],
+            ["Vehicles available", fleet.length - db.off.length],
+            ["Consignments", db.orders.length],
+          ]),
     canChange
       ? button("close", "", "Cancel") + button("setdepot", "Warehouse", "Save depot", "primary")
       : button("close", "", "Close", "primary"),
     "wide",
+    "",
+    "depot",
+    {
+      ...site,
+      company: db.company,
+      dispatcher: db.dispatcher,
+      canChange,
+      vehicles: fleet.length - db.off.length,
+      count: db.orders.length,
+    },
   );
   wireAddress(site, true);
   if (!canChange) all("#overlay input,#overlay select").forEach((e) => (e.disabled = true));

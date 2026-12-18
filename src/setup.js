@@ -1,3 +1,4 @@
+import { web } from "./view.js";
 import { ensureRoster, equipment } from "./roster.js";
 import { all } from "./dom.js";
 import {
@@ -70,33 +71,38 @@ export function guide() {
   const first = db.runs.find((r) => r.pub);
   modal(
     complete ? "First dispatch complete" : "Your first dispatch",
-    '<div class="welcome"><div class="row">' +
-      icon("Route", 24) +
-      "<strong>" +
-      (complete ? "Run sheet ready" : "Welcome to Runwise") +
-      "</strong></div><p>" +
-      (complete
-        ? "Print your published run sheet or export it to share with the driver."
-        : "Start with your own data. Your work stays on this computer.") +
-      "</p></div>" +
-      list
-        .map(
-          ([done, title, description], i) =>
-            '<div class="step ' +
-            (done ? "done" : i === n ? "current" : "") +
-            '"><span>' +
-            (done ? icon("Check", 16) : i + 1) +
-            "</span><div><b>" +
-            title +
-            "</b><p>" +
-            description +
-            "</p></div></div>",
-        )
-        .join(""),
+    web
+      ? ""
+      : '<div class="welcome"><div class="row">' +
+          icon("Route", 24) +
+          "<strong>" +
+          (complete ? "Run sheet ready" : "Welcome to Runwise") +
+          "</strong></div><p>" +
+          (complete
+            ? "Print your published run sheet or export it to share with the driver."
+            : "Start with your own data. Your work stays on this computer.") +
+          "</p></div>" +
+          list
+            .map(
+              ([done, title, description], i) =>
+                '<div class="step ' +
+                (done ? "done" : i === n ? "current" : "") +
+                '"><span>' +
+                (done ? icon("Check", 16) : i + 1) +
+                "</span><div><b>" +
+                title +
+                "</b><p>" +
+                description +
+                "</p></div></div>",
+            )
+            .join(""),
     (n === 2 ? button("import", "Upload", "Import") : "") +
       (complete
         ? button("sheet", "FileText", "View sheet", "primary", first.id)
         : button(list[n][3], "ArrowRight", list[n][1], "primary")),
+    "",
+    "",
+    "guide",
   );
 }
 export function calendar() {
@@ -130,59 +136,59 @@ export function fleetManager(kind) {
   const has = db.vehicles.length > 0;
   modal(
     setup ? "Step 2 of 5 · Vehicles & drivers" : drivers ? "Drivers" : "Vehicles",
-    info(
-      "Use Assign to select a driver and, for prime movers, a trailer.",
-    ) +
-      (!has
-        ? '<div class="empty"><h3>Build your fleet</h3><p>Start with one vehicle and driver. You can add more any time.</p></div>'
-        : "") +
-      db.vehicles
-        .map((v) => equipment(db, v))
-        .map(
-          (v) =>
-            '<div class="step"><div class="grow"><b>' +
-            escapeHtml(drivers ? v.driver : v.id) +
-            "</b><p>" +
-            escapeHtml(v.driver || "Unassigned") +
-            " · " +
-            v.type +
-            "</p><p>" +
-            [
-              escapeHtml(v.rego),
-              v.service && "Service " + escapeHtml(v.service),
-              v.odometer != null && v.odometer + " km",
-              escapeHtml(v.trailer),
-              escapeHtml(
-                v.prestart?.condition || (v.defect ? "Defect • offline" : "Pre-start pending"),
-              ),
-              escapeHtml(v.prestart?.notes),
-              v.cap && v.cap + " PLT",
-              v.tl && "Tail lift",
-              v.kg && v.kg + " kg",
-              v.cube && v.cube + " m³",
-              limits.some((k) => !v[k]) && "Some limits unset",
-            ]
-              .filter(Boolean)
-              .join(" · ") +
-            "</p></div>" +
-            (db.runs.some((r) => r.v === v.id && (r.pub || r.lock))
-              ? ""
-              : button("pair", "", "Assign", "compact", v.id)) +
-            button("profile", "", "Profile", "compact", v.id) +
-            (v.defect
-              ? tag("Offline", "red")
-              : allocated(v.id)
-                ? tag("Allocated", "blue")
-                : button(
-                    "off",
-                    "",
-                    db.off.includes(v.id) ? "Offline" : "Available",
-                    "compact",
-                    v.id,
-                  ) + button("vehicleForm", "Pencil", "Edit", "compact", v.id)) +
-            "</div>",
-        )
-        .join(""),
+    web
+      ? ""
+      : info("Use Assign to select a driver and, for prime movers, a trailer.") +
+          (!has
+            ? '<div class="empty"><h3>Build your fleet</h3><p>Start with one vehicle and driver. You can add more any time.</p></div>'
+            : "") +
+          db.vehicles
+            .map((v) => equipment(db, v))
+            .map(
+              (v) =>
+                '<div class="step"><div class="grow"><b>' +
+                escapeHtml(drivers ? v.driver : v.id) +
+                "</b><p>" +
+                escapeHtml(v.driver || "Unassigned") +
+                " · " +
+                v.type +
+                "</p><p>" +
+                [
+                  escapeHtml(v.rego),
+                  v.service && "Service " + escapeHtml(v.service),
+                  v.odometer != null && v.odometer + " km",
+                  escapeHtml(v.trailer),
+                  escapeHtml(
+                    v.prestart?.condition || (v.defect ? "Defect • offline" : "Pre-start pending"),
+                  ),
+                  escapeHtml(v.prestart?.notes),
+                  v.cap && v.cap + " PLT",
+                  v.tl && "Tail lift",
+                  v.kg && v.kg + " kg",
+                  v.cube && v.cube + " m³",
+                  limits.some((k) => !v[k]) && "Some limits unset",
+                ]
+                  .filter(Boolean)
+                  .join(" · ") +
+                "</p></div>" +
+                (db.runs.some((r) => r.v === v.id && (r.pub || r.lock))
+                  ? ""
+                  : button("pair", "", "Assign", "compact", v.id)) +
+                button("profile", "", "Profile", "compact", v.id) +
+                (v.defect
+                  ? tag("Offline", "red")
+                  : allocated(v.id)
+                    ? tag("Allocated", "blue")
+                    : button(
+                        "off",
+                        "",
+                        db.off.includes(v.id) ? "Offline" : "Available",
+                        "compact",
+                        v.id,
+                      ) + button("vehicleForm", "Pencil", "Edit", "compact", v.id)) +
+                "</div>",
+            )
+            .join(""),
     button("nav", "", "Drivers", "compact", "drivers") +
       button("nav", "", "Trailers", "compact", "trailers") +
       button("fleetImport", "Upload", "Import CSV") +
@@ -193,6 +199,8 @@ export function fleetManager(kind) {
           ? button("close", "", "Done", "primary")
           : ""),
     "wide",
+    "",
+    "vehicles",
   );
 }
 export function vehicleForm(id) {

@@ -1,3 +1,4 @@
+import {apiFetch} from "./request.js";
 import { ensureRoster } from "./roster.js";
 import { createRouter, normalise } from "./router.js";
 import { COLORS, fleet, useFleet, getMetrics, line } from "./fleet.js";
@@ -6,7 +7,7 @@ import { COLORS, fleet, useFleet, getMetrics, line } from "./fleet.js";
 const storageKey = "runwise.rocklea.roads.v2";
 let db, depot, DEFAULT_DEPOT, router;
 export function regionalData({ lat, lon }) {
-  return fetch("/api/network?" + new URLSearchParams({ lat, lon }), {
+  return apiFetch("/api/network?" + new URLSearchParams({ lat, lon }), {
     signal: AbortSignal.timeout(45000),
   }).then((res) => {
     if (!res.ok)

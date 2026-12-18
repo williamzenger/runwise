@@ -1,3 +1,4 @@
+import { web } from "./view.js";
 import { live, setupComplete, status, persist } from "./workspace.js";
 import { nextStep, guide } from "./setup.js";
 import { ui } from "./state.js";
@@ -65,8 +66,7 @@ function sidebar() {
           "Customers",
           (db.customers || []).filter((c) => c.reports.at(-1) && !c.reports.at(-1).confirmed)
             .length,
-        ) +
-        nav("pda", "ClipboardList", "Driver PDA")
+        ) + nav("pda", "ClipboardList", "Driver PDA")
       : "") +
     (live ? nav("calendar", "CalendarDays", "Planning days") : "") +
     '<div class="grow"></div><div class="navDivider"></div>' +
@@ -92,34 +92,35 @@ function render(keep = false) {
     : [];
   closePop();
   const drafts = db.runs.filter((r) => r.ids.length && !r.pub);
-  $("root").innerHTML =
-    sidebar() +
-    '<main class="column"><header class="top between"><div class="row"><h1>' +
-    (ui.page === "dispatch" ? "Dispatch" : "Freight") +
-    "</h1>" +
-    sep +
-    '<div class="date row">' +
-    icon("CalendarDays", 16) +
-    (live ? "" : "Wed, ") +
-    planningDay +
-    '</div><span id="saveStatus" class="demo tag blue">' +
-    status() +
-    '</span></div><div class="row">' +
-    (ui.hist.length ? iconButton("undo", "Undo2", "Undo last change") : "") +
-    (ui.page === "dispatch"
-      ? button(
-          "review",
-          "Send",
-          "Review & publish",
-          "",
-          "",
-          "" + (!drafts.length ? " disabled" : ""),
-        ) + button("optimise", "Sparkles", "Optimise", "primary")
-      : button("import", "Upload", "Import") +
-        button("new", "Plus", "Add freight", "primary")) +
-    "</div></header>" +
-    (ui.page === "dispatch" ? board() : freight()) +
-    "</main>";
+  if (web) web.render();
+  else
+    $("root").innerHTML =
+      sidebar() +
+      '<main class="column"><header class="top between"><div class="row"><h1>' +
+      (ui.page === "dispatch" ? "Dispatch" : "Freight") +
+      "</h1>" +
+      sep +
+      '<div class="date row">' +
+      icon("CalendarDays", 16) +
+      (live ? "" : "Wed, ") +
+      planningDay +
+      '</div><span id="saveStatus" class="demo tag blue">' +
+      status() +
+      '</span></div><div class="row">' +
+      (ui.hist.length ? iconButton("undo", "Undo2", "Undo last change") : "") +
+      (ui.page === "dispatch"
+        ? button(
+            "review",
+            "Send",
+            "Review & publish",
+            "",
+            "",
+            "" + (!drafts.length ? " disabled" : ""),
+          ) + button("optimise", "Sparkles", "Optimise", "primary")
+        : button("import", "Upload", "Import") + button("new", "Plus", "Add freight", "primary")) +
+      "</div></header>" +
+      (ui.page === "dispatch" ? board() : freight()) +
+      "</main>";
   state.forEach(([k, y, x]) => {
     let p = el('[data-scroll="' + k + '"]');
     if (p) {

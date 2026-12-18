@@ -1,0 +1,30 @@
+# Development database handover
+
+Local mode uses no Supabase credentials. The repository contains no secrets. Use a separate empty development project for integration. No business data is uploaded by npm run dev or npm run db:verify in SQLite mode.
+
+## Offline rehearsal
+
+Run `npm run db:verify` from the project root. It reads the primary depot in .local/dispatch.sqlite using a read-only connection and creates the schema in ephemeral PostgreSQL via PGlite. It compares the reassembled data and revision of every saved day. The script retains legacy missing contact details without inventing values. New bookings require both contacts. Secondary depot archives stay in SQLite.
+
+Use `node scripts/backup.mjs` to create a verified snapshot. Supply the resulting file path to `node scripts/backup.mjs PATH` to restore to a fresh timestamped file. Set RUNWISE_DB to that absolute path in .env and restart to open it. Do not commit SQLite databases, .env or exported reports. Protect backup files separately.
+
+## Hosted integration, deferred
+
+1. Keep RUNWISE_MODE=sqlite until ready. Create .env from .env.example without replacing an existing file. The default port is 8766. Keep DATABASE_URL on the server. Only the Supabase URL and a publishable key beginning with sb_publishable_ reach the client.
+2. Review and apply supabase/migrations/202612180001_dispatch.sql once as database owner. It creates a private schema and a NOLOGIN role. The backend database account must be able to look up membership and SET LOCAL ROLE runwise_api. Keep the schema outside the Data API exposed schemas. A direct or session-mode database connection with a verified TLS certificate is required. Use NODE_EXTRA_CA_CERTS if the issuer requires its own CA.
+3. Create an email/password development user in Supabase Auth. In the SQL editor create a test organisation and bind the user's UUID. Replace both example UUIDs. Use a different empty organisation for a later import.
+
+```sql
+begin;
+insert into runwise.organisations(id,name)
+values ('10000000-0000-4000-8000-000000000001','Development');
+insert into runwise.memberships(org,user_id,role)
+values ('10000000-0000-4000-8000-000000000001',
+        '20000000-0000-4000-8000-000000000002','owner');
+commit;
+```
+
+4. Configure SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, DATABASE_URL and RUNWISE_MODE=supabase. Restart the API. Sign in and verify company selection, save and reload with synthetic records. Test a second organisation. Driver accounts cannot access the dispatcher portal. Viewer writes are rejected by the server. For this alpha owner, manager and dispatcher can operate on the same planning data. Membership provisioning is administrative. The client has no invitation or billing flow.
+5. The API verifies the token using Supabase Auth. It checks membership before setting the tenant context for the restricted role inside a transaction. This design requires trusted server credentials. Never give end users direct database access. If a company change is needed, sign out and back in.
+6. Only after separate approval for data transfer, set IMPORT_ORG_ID and IMPORT_OWNER_ID for an empty company and run `npm run db:import`. The command writes data to the configured PostgreSQL server. It rejects nonempty targets and checks the imported snapshots before commit. A failure rolls back the transaction. Keep diagnostics private. The importer leaves the original SQLite file in place.
+7. To return to local mode, set RUNWISE_MODE=sqlite and restart. Changes made in the cloud do not sync back. Preserve cloud data separately before switching. No hosted migration, deployment or cloud restore has been exercised yet.

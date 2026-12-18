@@ -65,18 +65,7 @@ test(
         },
       };
       let error;
-      let listening = false;
       const context = {
-        EventSource: class {
-          constructor(url) {
-            assert.equal(url, "/esbuild");
-          }
-          addEventListener(type, listener) {
-            assert.equal(type, "change");
-            assert.equal(typeof listener, "function");
-            listening = true;
-          }
-        },
         location: { protocol: "http:", search },
         URLSearchParams,
         innerWidth: 1440,
@@ -118,10 +107,14 @@ test(
         },
       };
       runInNewContext(js, context);
-      while (!listening && !error && !el("root").innerHTML?.includes("Open local workspace"))
+      while (
+        !el("root").innerHTML?.includes("<h1>Freight") &&
+        !error &&
+        !el("root").innerHTML?.includes("Open local workspace")
+      )
         await tick();
       if (error) throw error;
-      assert.ok(listening || search === "?demo=1", "Reload listener attached after startup");
+      assert.ok(events.click || search === "?demo=1", "Action handlers attached after startup");
       function click(go, id = "", expectedError = "") {
         const target = {
           dataset: { go, id },

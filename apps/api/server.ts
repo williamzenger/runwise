@@ -1,0 +1,131 @@
+import { validatePublication } from "../../packages/validation/publish.ts";
+import Fastify from "fastify";
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
+import { z } from "zod";
+import { createClient } from "@supabase/supabase-js";
+import { openStore } from "../../scripts/database.js";
+import { search, localData } from "../../scripts/addresses.js";
+import { networkAt } from "../../scripts/network.js";
+import { Change, requireContacts } from "../../packages/validation/day.ts";
+import { connect } from "./connection.ts";
+import { scoped, read, save, denied, type Identity } from "./postgres.ts";
+export function server(origin: string, file: string, mode = process.env.RUNWISE_MODE || "sqlite") {
+  if (!["sqlite", "supabase"].includes(mode)) throw Error("Invalid RUNWISE_MODE");
+  const app = Fastify({ bodyLimit: 16000000 });
+  const cloud = mode === "supabase";
+  const auth = cloud
+    ? createClient(
+        z.url().parse(process.env.SUPABASE_URL),
+        z.string().startsWith("sb_publishable_").parse(process.env.SUPABASE_PUBLISHABLE_KEY),
+        { auth: { persistSession: false, autoRefreshToken: false } },
+      )
+    : null;
+  const pg = cloud ? connect(process.env.DATABASE_URL || "") : null;
+  const db = cloud ? null : openStore(file);
+  let tiles: DatabaseSync | undefined;
+  app.addHook("onClose", async () => {
+    db?.close();
+    tiles?.close();
+    await pg?.close();
+  });
+  app.setErrorHandler((e: any, _req, reply) => {
+    const code = e instanceof z.ZodError ? 422 : e.statusCode || 500;
+    if (code === 500) console.error("Server request failed", e.code ?? e.name);
+    reply.code(code).send({ error: code === 409 ? "Conflict" : "Request failed" });
+  });
+  const scope = new WeakMap<object, Identity>();
+  app.addHook("onRequest", async (req, reply) => {
+    reply.headers({
+      "x-frame-options": "DENY",
+      "x-content-type-options": "nosniff",
+      "cache-control": "no-store",
+    });
+    if (
+      req.headers.host !== new URL(origin).host ||
+      (req.headers.origin && req.headers.origin !== origin)
+    )
+      throw denied();
+    if (!req.url.startsWith("/api/") || req.url === "/api/status") return;
+    if (req.method !== "GET" && req.headers.origin !== origin) throw denied();
+    if (!auth || !pg) return;
+    const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+    if (!token) throw denied();
+    const { data, error } = await auth.auth.getUser(token);
+    if (error || !data.user) throw denied();
+    const user = data.user.id;
+    const memberships = await pg.transaction(
+      async (q) =>
+        (
+          await q(
+            "select m.org,m.role,o.name from runwise.memberships m join runwise.organisations o on m.org=o.id where user_id=$1 and m.role <> 'driver'",
+            [user],
+          )
+        ).rows,
+    );
+    if (req.url === "/api/memberships") return reply.send(memberships);
+    const entry = memberships.find((m) => m.org === req.headers["x-organisation"]);
+    if (!entry) throw denied();
+    scope.set(req, { user, org: entry.org });
+  });
+  app.get("/api/status", async () => ({
+    service: "runwise",
+    mode,
+    ...(cloud ? { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_PUBLISHABLE_KEY } : {}),
+  }));
+  app.get("/api/addresses", async (req) => search(req.query));
+  app.get("/api/network", async (req) => {
+    const { lat, lon } = req.query as any;
+    return networkAt(+lat, +lon);
+  });
+  app.get("/api/map/:level/:x/:y", async (req, reply) => {
+    const key = req.url.slice(9);
+    if (!/^[0-4]\/\d+\/-\d+$/.test(key)) return reply.code(400).send({});
+    tiles ??= new DatabaseSync(join(localData, "map.sqlite"), { readOnly: true });
+    const tile = tiles.prepare("select body from tiles where id=?").get(key);
+    if (!tile) return [];
+    return reply
+      .type("application/json")
+      .header("Content-Encoding", "gzip")
+      .header("Cache-Control", "private, max-age=86400")
+      .send(Buffer.from(tile.body as Uint8Array));
+  });
+  app.route({
+    method: ["GET", "PUT"],
+    url: "/api/days/:day",
+    handler: async (req, reply) => {
+      const day = z.iso.date().parse((req.params as any).day);
+      if ((req.query as any).depot && (req.query as any).depot !== "1") throw denied();
+      const who = scope.get(req)!;
+      if (req.method === "GET")
+        return pg
+          ? pg.transaction((q) =>
+              scoped(q, who, false, async () => {
+                await q("select id from runwise.organisations where id=$1 for share", [who.org]);
+                return read(q, who.org, day);
+              }),
+            )
+          : db!.read(day);
+      const { revision, data } = Change.parse(req.body);
+      let version;
+      if (pg)
+        version = await pg.transaction((q) =>
+          scoped(q, who, true, () => save(q, who, day, revision, data)),
+        );
+      else {
+        const prev = db!.read(day);
+        if (prev.revision !== revision) return reply.code(409).send({});
+        try {
+          requireContacts(data, prev.data);
+          validatePublication(data, prev.data);
+        } catch {
+          return reply.code(422).send({});
+        }
+        version = db!.save(day, revision, data);
+      }
+      if (version === null) return reply.code(409).send({});
+      return { revision: version };
+    },
+  });
+  return app;
+}

@@ -285,4 +285,4 @@ function board() {
   );
 }
 
-export { board };
+export { board, card, loose };

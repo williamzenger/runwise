@@ -1,3 +1,4 @@
+import {apiFetch} from "./request.js";
 import { $, inp, field, escapeHtml, val } from "./dom.js";
 import { router, depot, db } from "./model.js";
 import { normalise, latLon } from "./router.js";
@@ -67,7 +68,7 @@ export async function lookup(input) {
     params.set("lat", focus[0]);
     params.set("lon", focus[1]);
   }
-  const response = await fetch("/api/addresses?" + params, { signal: AbortSignal.timeout(8000) });
+  const response = await apiFetch("/api/addresses?" + params, { signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw Error("Australian address lookup unavailable. Check the address index.");
   return response.json();
 }

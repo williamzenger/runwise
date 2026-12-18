@@ -1,0 +1,96 @@
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { deepStrictEqual, ok } from "node:assert";
+import { Day } from "../../packages/validation/day.ts";
+import { read, save, scoped, type Query } from "./postgres.ts";
+import { connect } from "./connection.ts";
+import { z } from "zod";
+const apply = process.argv.includes("--apply");
+const who = {
+  org: apply ? z.uuid().parse(process.env.IMPORT_ORG_ID) : crypto.randomUUID(),
+  user: apply ? z.uuid().parse(process.env.IMPORT_OWNER_ID) : crypto.randomUUID(),
+};
+const source = new DatabaseSync(process.env.RUNWISE_DB || ".local/dispatch.sqlite", {
+  readOnly: true,
+});
+source.exec("begin");
+const rows = source
+  .prepare("select day,revision,payload from days where day glob '????-??-??' order by day")
+  .all();
+const defaults = source.prepare("select payload from settings where id=1").get();
+const done = source.prepare("select complete from onboarding where id=1").get();
+const profiles = source
+  .prepare("select payload from customers where depot=1 order by site")
+  .all()
+  .map((x) => JSON.parse(String(x.payload)));
+source.close();
+async function migrate(q: Query) {
+  if (apply)
+    ok(
+      (
+        await q("select 1 from runwise.memberships where org=$1 and user_id=$2 and role='owner'", [
+          who.org,
+          who.user,
+        ])
+      ).rows.length,
+      "Owner mismatch",
+    );
+  await scoped(q, who, true, async () => {
+    await q("select id from runwise.organisations where id=$1 for update", [who.org]);
+    for (const t of ["days", "customers", "depots", "audit_logs"])
+      ok(
+        !(await q("select 1 from runwise." + t + " where org=$1 limit 1", [who.org])).rows.length,
+        "Import requires an empty organisation",
+      );
+    for (const row of rows) {
+      const data = JSON.parse(String(row.payload));
+      Day.parse(data);
+      await save(q, who, String(row.day), 0, { ...data, customers: [] }, Number(row.revision));
+    }
+    if (defaults)
+      await q(
+        "insert into runwise.depots values($1,$2) on conflict(org) do update set config=excluded.config",
+        [who.org, defaults.payload],
+      );
+    for (const c of profiles)
+      await q("insert into runwise.customers values($1,$2,$3)", [who.org, c.key, c]);
+    if (done?.complete)
+      await q("update runwise.organisations set complete=true where id=$1", [who.org]);
+    for (const row of rows) {
+      const expected = JSON.parse(String(row.payload));
+      expected.drivers ??= [];
+      expected.trailers ??= [];
+      if (profiles.length) expected.customers = profiles;
+      else delete expected.customers;
+      const actual = await read(q, who.org, String(row.day));
+      deepStrictEqual(actual.data, expected);
+      deepStrictEqual(actual.revision, Number(row.revision));
+    }
+  });
+}
+if (apply) {
+  const db = connect(process.env.DATABASE_URL || "");
+  try {
+    await db.transaction(migrate);
+  } finally {
+    await db.close();
+  }
+} else {
+  const db = new PGlite();
+  await db.exec(readFileSync("supabase/migrations/202612180001_dispatch.sql", "utf8"));
+  await db.query("insert into runwise.organisations values($1,'Test')", [who.org]);
+  await db.query("insert into runwise.memberships values($1,$2,'owner')", [who.org, who.user]);
+  try {
+    await db.transaction((tx) => migrate((sql, args) => tx.query(sql, args)));
+  } finally {
+    await db.close();
+  }
+}
+console.log(
+  apply ? "Imported" : "Verified in memory",
+  rows.length,
+  "planning days,",
+  profiles.length,
+  "customer sites",
+);

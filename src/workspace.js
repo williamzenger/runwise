@@ -1,9 +1,10 @@
+import { apiFetch } from "./request.js";
 import { storageKey } from "./model.js";
 import { setPlanningDay } from "./utils.js";
 
 export const online =
   typeof location !== "undefined" &&
-  location.protocol === "http:" &&
+  ["https:", "http:"].includes(location.protocol) &&
   !document.querySelector("meta[name=standalone]");
 const params = new URLSearchParams(online ? location.search : "");
 export const live = online && typeof __RUNWISE_FIXTURES__ === "undefined";
@@ -19,6 +20,10 @@ export const today = ["year", "month", "day"]
 export const date = live ? params.get("date") || today : "2026-12-16";
 export let setupComplete = false;
 const dayUrl = "/api/days/" + date;
+export let cloud = false;
+export function useCloud() {
+  cloud = true;
+}
 let revision = 0,
   pending = 0,
   failure = "",
@@ -32,8 +37,12 @@ export function status() {
       : pending
         ? "Saving…"
         : revision
-          ? "Saved locally"
-          : "Local";
+          ? cloud
+            ? "Saved"
+            : "Saved locally"
+          : cloud
+            ? "Connected"
+            : "Local";
 }
 function update() {
   const el = document.getElementById("saveStatus");
@@ -52,9 +61,8 @@ export async function loadDay() {
   }
   if (!/^\d{4}-\d\d-\d\d$/.test(date)) throw Error("Invalid date. Open /Runwise.html.");
   setPlanningDay(date);
-  const res = await fetch(dayUrl);
-  if (!res.ok)
-    throw Error("Cannot open local database. Check npm run dev and reload /Runwise.html.");
+  const res = await apiFetch(dayUrl);
+  if (!res.ok) throw Error("Cannot load workspace. Check access and reload.");
   const result = await res.json();
   revision = result.revision;
   dates = result.dates;
@@ -80,7 +88,7 @@ export function persist(day) {
   queue = queue
     .then(async () => {
       if (failure) return;
-      const res = await fetch(dayUrl, {
+      const res = await apiFetch(dayUrl, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: '{"revision":' + revision + ',"data":' + data + "}",
@@ -88,7 +96,7 @@ export function persist(day) {
       });
       if (res.status === 409)
         throw Error("Another tab saved a newer version. Export your work before reloading.");
-      if (!res.ok) throw Error("Local save failed. Export your work before reloading.");
+      if (!res.ok) throw Error("Save failed. Export your work before reloading.");
       revision = (await res.json()).revision;
       if (!dates.includes(date)) dates.unshift(date);
     })

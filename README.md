@@ -1,20 +1,19 @@
-# Runwise Dispatcher Portal v1.5
+# Runwise 2.0.0-alpha.1
 
-A single-user Australian freight dispatcher running on one computer. Local planning data stays in SQLite. No account, Supabase project or external map key is required.
+Standalone Australian freight dispatch portal. The v1.5.0 tag preserves the original application. This local preview uses React, TypeScript, Vite, Tailwind CSS, Fastify and SQLite. The optional PostgreSQL adapter and Supabase Auth integration are documented in [the configuration guide](docs/supabase.md). See [architecture and migration status](docs/architecture.md).
 
 ## Start in VS Code
 
-Use Node.js 22.13 or later with npm. From the repository root in **Terminal → New Terminal**, run the following commands. You only need `npm ci` after cloning or when the lockfile changes.
+Open this folder in VS Code with Node.js 22.16+ or 24 and npm. From the repository root run the following commands.
 
 ```sh
-cd runwise
 npm ci
 npm run dev
 ```
 
-Open the [local workspace](http://127.0.0.1:8765/Runwise.html). Use the exact host printed in the terminal. Changes to JavaScript and CSS reload the page, so finish entering data before editing code. Stop the server with Ctrl+C in the terminal that started it. On macOS, use `PORT=8766 npm run dev` if another application has the default port. Both ports use the same local database by default.
+Open [Runwise on port 8766](http://127.0.0.1:8766/Runwise.html). Change PORT in .env if needed. Use the 127.0.0.1 host. Stop with Ctrl+C. Restart after editing server code or .env. Node may print an experimental SQLite warning. The application starts with an empty database on a clean clone. This machine has a separate working copy of the v1.5 primary workspace. The two installations do not synchronise.
 
-Node may display an experimental warning for its built-in SQLite module. You can use `npm start` as an alias for `npm run dev`.
+For a built frontend run `npm run build` followed by `npm start`. Use the server URL, since opening the HTML file directly bypasses the API. Run `npm test` for the domain, API and PostgreSQL checks. Run `npm run test:e2e` after building to exercise an isolated in-memory test server with Chrome. CI uses Playwright Chromium. Run `npm run db:verify` for a read-only database rehearsal.
 
 ## First dispatch
 
@@ -43,10 +42,10 @@ Business lookup checks addressed OpenStreetMap records and selected [Northline b
 
 ## Local storage and backup
 
-- The default database is `~/.runwise/dispatch.sqlite`, outside the Git repository. It stores a JSON snapshot for each planning day and separate default settings. Query the `freight` and `runs` SQL views for analysis.
+- The default database is `.local/dispatch.sqlite`, excluded from Git. It stores a JSON snapshot for each planning day and separate default settings. Query the `freight` and `runs` SQL views for analysis.
 - Wait for **Saved locally**. Use one editing tab. A stale save is rejected. If saving fails, download the recovery JSON before reloading. Recovery JSON is for manual recovery and cannot be imported as a freight CSV.
 - For a backup, stop all Runwise servers, then copy the SQLite file to a protected backup location. Keep the original safe before restoring. Protect the database, exports and backups as customer data. No application-level encryption, user accounts, cloud replication or automated backups are configured.
-- Use a different path for development with `RUNWISE_DB=/path/to/test.sqlite PORT=8766 npm run dev`. Keep databases out of source control. The server listens only on 127.0.0.1. Do not expose it as a shared or public service.
+- Use a different path for development with `RUNWISE_DB=/path/to/test.sqlite PORT=8767 npm run dev`. Keep databases out of source control. The server listens only on 127.0.0.1. Do not expose it as a shared or public service.
 
 ## Australian address and road data
 
@@ -69,7 +68,7 @@ node --max-old-space-size=3000 scripts/index-map.js
 | Change | Files |
 | --- | --- |
 | First dispatch, workspace, date and saved status | `src/setup.js`, `src/workspace.js` |
-| Local API, version checks and database | `scripts/server.js`, `scripts/database.js` |
+| Local API, version checks and database | `apps/api/server.ts`, `scripts/database.js`, `apps/api/postgres.ts` |
 | Dispatch board and runs | `src/dispatch.js`, `src/runs.js` |
 | Freight, validation and import | `src/freight.js`, `src/manifest.js`, `src/import.js` |
 | UI actions and styling | `src/app.js`, `src/actions.js`, `src/style.css` |

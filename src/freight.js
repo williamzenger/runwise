@@ -1,3 +1,4 @@
+import { web } from "./view.js";
 import { live, date } from "./workspace.js";
 import { filtered, selectable } from "./filters.js";
 import { ui } from "./state.js";
@@ -89,10 +90,18 @@ function freight() {
       )
       .join("") +
     '</div><div class="taskTypes" role="group" aria-label="Task type">' +
-    ["Both", "Pickup", "Delivery"].map((kind) =>
-      button("taskType", "", kind, "compact", kind,
-        'aria-pressed="' + ((ui.filter.kind || "Both") === kind) + '"')
-    ).join("") +
+    ["Both", "Pickup", "Delivery"]
+      .map((kind) =>
+        button(
+          "taskType",
+          "",
+          kind,
+          "compact",
+          kind,
+          'aria-pressed="' + ((ui.filter.kind || "Both") === kind) + '"',
+        ),
+      )
+      .join("") +
     '</div></div><div class="tablebox column grow"><div class="between tools wrap"><div class="row grow">' +
     search() +
     button(
@@ -116,7 +125,9 @@ function freight() {
     cols
       .map(
         ([k, t]) =>
-          (ui.sort === k ? '<th aria-sort="' + (ui.dir > 0 ? "ascending" : "descending") + '">' : "<th>") +
+          (ui.sort === k
+            ? '<th aria-sort="' + (ui.dir > 0 ? "ascending" : "descending") + '">'
+            : "<th>") +
           (k
             ? '<button class="row g4" ' +
               action("sort", k) +
@@ -361,37 +372,42 @@ function edit(o, appendTo = null) {
     ui.formID
       ? "Edit " + ui.formID
       : "New consignment" + (appendTo ? " · " + runTitle(appendTo) : ""),
-    '<div class="formgrid">' +
-      (live && !ui.formID
-        ? field("Connote number", inp("connote", "", "Auto-generate if blank"))
-        : "") +
-      field("Task type", choice("kind", ["Delivery", "Pickup"], o.kind)) +
-      combo("name", "Consignee / business", o.name, "Search nearby businesses") +
-      addressFields(o) +
-      field("Contact person *", inp("person", o.person, "Required", "text", "required")) +
-      field("Contact phone *", inp("phone", o.phone, "Required", "tel", "required")) +
-      '<div class="spanAll" id="siteNotes"></div>' +
-      field("Window start · optional", windowTime("start", o.start)) +
-      field("Window end · optional", windowTime("end", o.end)) +
-      '<label class="check"><input type="checkbox" id="forklift" ' +
-      mark(o.forklift) +
-      '>Forklift on site</label><label class="check"><input id="pj" type="checkbox" ' +
-      mark(o.pj || o.tl) +
-      '>Pallet jack required</label><label class="check"><input type="checkbox" id="ov" ' +
-      mark(o.ov) +
-      ">Oversize · flatbed</label></div>" +
-      '<div class="block"><div class="between"><h3>Freight items</h3>' +
-      button("additem", "Plus", "Add item", "compact") +
-      '</div><div class="small muted">Changing type resets suggested kg and cm per item. Check and edit before saving.</div></div><div class="scroll"><div class="itemrow muted small"><span>Type</span><span>Qty</span><span>kg</span><span>L</span><span>W</span><span>H</span></div><div id="items">' +
-      o.items.map(itemRow).join("") +
-      "</div></div><br>" +
-      field("Instructions", inp("note", o.note, "Optional")),
+    web
+      ? ""
+      : '<div class="formgrid">' +
+          (live && !ui.formID
+            ? field("Connote number", inp("connote", "", "Auto-generate if blank"))
+            : "") +
+          field("Task type", choice("kind", ["Delivery", "Pickup"], o.kind)) +
+          combo("name", "Consignee / business", o.name, "Search nearby businesses") +
+          addressFields(o) +
+          field("Contact person *", inp("person", o.person, "Required", "text", "required")) +
+          field("Contact phone *", inp("phone", o.phone, "Required", "tel", "required")) +
+          '<div class="spanAll" id="siteNotes"></div>' +
+          field("Window start · optional", windowTime("start", o.start)) +
+          field("Window end · optional", windowTime("end", o.end)) +
+          '<label class="check"><input type="checkbox" id="forklift" ' +
+          mark(o.forklift) +
+          '>Forklift on site</label><label class="check"><input id="pj" type="checkbox" ' +
+          mark(o.pj || o.tl) +
+          '>Pallet jack required</label><label class="check"><input type="checkbox" id="ov" ' +
+          mark(o.ov) +
+          ">Oversize · flatbed</label></div>" +
+          '<div class="block"><div class="between"><h3>Freight items</h3>' +
+          button("additem", "Plus", "Add item", "compact") +
+          '</div><div class="small muted">Changing type resets suggested kg and cm per item. Check and edit before saving.</div></div><div class="scroll"><div class="itemrow muted small"><span>Type</span><span>Qty</span><span>kg</span><span>L</span><span>W</span><span>H</span></div><div id="items">' +
+          o.items.map(itemRow).join("") +
+          "</div></div><br>" +
+          field("Instructions", inp("note", o.note, "Optional")),
     appendTo
       ? button("close", "", "Cancel") +
           button("saveUnassigned", "", "Save unassigned") +
           button("savefreight", "Plus", "Create & add to run", "primary")
       : ok("savefreight", ui.formID ? "Save changes" : "Create consignment"),
     "wide",
+    "",
+    "booking",
+    o,
   );
   wireAddress(o);
   const show = (c) => {
