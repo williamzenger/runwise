@@ -1,3 +1,4 @@
+import { applyCommand, Command, driverView, guardEvents } from "./pilot.ts";
 import { team } from "./team.ts";
 import { visibleDay } from "./access.ts";
 import { createWorkspace } from "./onboarding.ts";
@@ -67,7 +68,7 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
       async (q) =>
         (
           await q(
-            "select m.org,m.role,o.name from runwise.memberships m join runwise.organisations o on m.org=o.id where user_id=$1 and m.role <> 'driver'",
+            "select m.org,m.role,o.name from runwise.memberships m join runwise.organisations o on m.org=o.id where user_id=$1",
             [user],
           )
         ).rows,
@@ -75,6 +76,7 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
     if (req.url === "/api/memberships") return reply.send(memberships);
     const entry = memberships.find((m) => m.org === req.headers["x-organisation"]);
     if (!entry) throw denied();
+    if (entry.role === "driver" && !req.url.startsWith("/api/driver/")) throw denied();
     scope.set(req, { user, org: entry.org });
   });
   app.route({
@@ -98,6 +100,94 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
     mode,
     ...(cloud ? { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_PUBLISHABLE_KEY } : {}),
   }));
+  app.route({
+    method: ["GET", "POST"],
+    url: "/api/driver/:day",
+    handler: async (req) => {
+      const date = z.iso.date().parse((req.params as any).day);
+      const command = req.method === "POST" ? Command.parse(req.body) : null;
+      if (!pg) {
+        const { data, revision } = db!.read(date);
+        if (command) {
+          const evidence = applyCommand(data, date, command);
+          if (!db!.save(date, revision, data, 1, evidence as any))
+            throw Object.assign(Error(), { statusCode: 409 });
+        }
+        return driverView(data);
+      }
+      const who = scope.get(req)!;
+      return pg.transaction((q) =>
+        scoped(
+          q,
+          who,
+          !!command,
+          async (role) => {
+            if (role !== "driver") throw denied();
+            await q(
+              "select id from runwise.organisations where id=$1 " +
+                (command ? "for update" : "for share"),
+              [who.org],
+            );
+            const { data, revision } = await read(q, who.org, date);
+            if (command) {
+              const evidence = applyCommand(data, date, command, who.user);
+              if (!(await save(q, who, date, revision, data)))
+                throw Object.assign(Error(), { statusCode: 409 });
+              if (evidence)
+                await q(
+                  "insert into runwise.delivery_proofs(org,day,connote,evidence) values($1,$2,$3,$4)",
+                  [who.org, date, evidence.id, evidence],
+                );
+            }
+            return driverView(data, who.user);
+          },
+          true,
+        ),
+      );
+    },
+  });
+  app.get("/api/proofs/:day/:id", async (req, reply) => {
+    const { day, id } = z
+      .object({ day: z.iso.date(), id: z.string().min(1).max(160) })
+      .parse(req.params);
+    const who = scope.get(req)!;
+    const proof = pg
+      ? await pg.transaction((q) =>
+          scoped(q, who, false, async (role) => {
+            if (role === "viewer") throw denied();
+            return (
+              await q(
+                "select evidence from runwise.delivery_proofs where org=$1 and day=$2 and connote=$3",
+                [who.org, day, id],
+              )
+            ).rows[0]?.evidence;
+          }),
+        )
+      : db!.proof(day, id);
+    return proof || reply.code(404).send({});
+  });
+  app.get("/api/revisions/:day", async (req) => {
+    const date = z.iso.date().parse((req.params as any).day);
+    const who = scope.get(req)!;
+    return {
+      revision: pg
+        ? await pg.transaction((q) =>
+            scoped(
+              q,
+              who,
+              false,
+              async () =>
+                (
+                  await q("select revision from runwise.days where org=$1 and day=$2", [
+                    who.org,
+                    date,
+                  ])
+                ).rows[0]?.revision || 0,
+            ),
+          )
+        : db!.read(date).revision,
+    };
+  });
   app.get("/api/addresses", async (req) => search(req.query));
   app.get("/api/network", async (req) => {
     const { lat, lon } = req.query as any;
@@ -141,6 +231,7 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
       else {
         const prev = db!.read(day);
         if (prev.revision !== revision) return reply.code(409).send({});
+        guardEvents(prev.data, data);
         try {
           requireContacts(data, prev.data);
           validatePublication(data, prev.data);

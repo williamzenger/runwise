@@ -57,6 +57,11 @@ async function open(org?: string, role?: string, name?: string) {
     }, role);
     sessionStorage.setItem("runwise.org", org);
   }
+  if (role === "driver" || (!client && new URLSearchParams(location.search).has("driver"))) {
+    const { Driver } = await import("./driver");
+    root.render(<Driver client={client} />);
+    return;
+  }
   if (role === "viewer" && client) {
     root.render(<Overview name={name || "Runwise"} client={client} />);
     return;

@@ -23,6 +23,7 @@ import { board } from "./dispatch.js";
 import { freight } from "./freight.js";
 import { fit, setupMap } from "./map.js";
 
+import { calc } from "./runs.js";
 import { recordChanges } from "./history.js";
 function sidebar() {
   const nav = (id, iconName, name, num) =>
@@ -161,6 +162,18 @@ function navigate(p) {
 }
 function save() {
   try {
+    if (live)
+      for (const r of db.runs) {
+        if (!r.pub || r.returned || (r.started && r.schedule?.version === (r.version || 1)))
+          continue;
+        const { breaks, now, stops } = calc(r);
+        r.schedule = {
+          version: r.version || 1,
+          back: now,
+          breaks,
+          visits: stops.map((g) => g.map((o) => o.id)),
+        };
+      }
     persist(db);
   } catch {
     say("Storage unavailable. Changes last only for this session.");

@@ -1,4 +1,5 @@
-import { portalRole } from "./request.js";
+import { siteImport } from "./site-import.js";
+import { apiFetch, portalRole } from "./request.js";
 import { staffDialog, saveStaff } from "./staff-dialog.js";
 import { combo, addressFields, wireAddress, readAddress } from "./address.js";
 import { router } from "./model.js";
@@ -102,7 +103,7 @@ function trailers() {
 }
 function pda() {
   modal(
-    "Driver PDA · local simulation",
+    "Driver operations",
     web
       ? ""
       : info(
@@ -167,7 +168,9 @@ function clients() {
               ),
             )
             .join(""),
-    back() + btn("addSite", "Plus", "Add site", "primary"),
+    back() +
+      btn("siteImport", "Upload", "Import CSV") +
+      btn("addSite", "Plus", "Add site", "primary"),
     "wide",
     "",
     "customers",
@@ -188,6 +191,48 @@ export function operations(a, id) {
   };
   try {
     switch (a) {
+      case "siteImport":
+        siteImport((sites) =>
+          done(
+            () =>
+              sites.forEach((s) =>
+                remember(s, { confirmedProfile: true, preference: s.preference }),
+              ),
+            sites.length + " sites imported",
+            clients,
+          ),
+        );
+        break;
+      case "showProof": {
+        const url = "/api/proofs/" + date + "/" + encodeURIComponent(id);
+        modal("Proof · " + h(id), '<div id="proofView">Loading proof…</div>', back());
+        const box = $("proofView");
+        apiFetch(url)
+          .then(async (r) => {
+            if (!r.ok) throw Error();
+            const proof = await r.json();
+            box.textContent = [
+              proof.kind,
+              proof.receiver,
+              new Date(proof.at).toLocaleString(),
+              proof.driver,
+              proof.vehicle,
+            ].join(" · ");
+            for (const key of ["signature", "photo"])
+              if (proof[key]) {
+                const img = document.createElement("img");
+                img.alt = key;
+                img.src = proof[key];
+                img.style.cssText =
+                  "display:block;width:100%;margin-top:14px;border:1px solid #ddd";
+                box.append(img);
+              }
+          })
+          .catch(() => {
+            box.textContent = "Proof unavailable. Check your connection and access.";
+          });
+        break;
+      }
       case "staffProfile":
         staffDialog(id);
         break;

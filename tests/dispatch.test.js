@@ -12,7 +12,7 @@ import {
   seed,
   setDepot,
 } from "../src/model.js";
-import { calc, check, moveCheck } from "../src/runs.js";
+import { breakPlan, calc, check, moveCheck } from "../src/runs.js";
 import { duration } from "../src/router.js";
 import { plan } from "../src/planner.js";
 import { headers, parseCsv, parseRows } from "../src/manifest.js";
@@ -287,4 +287,48 @@ test("cancelled freight stays out of planning and manual moves", () => {
     plan([job.id]).runs.some((r) => r.ids.includes(job.id)),
     false,
   );
+});
+
+test("strict thresholds use original duration and never qualify lunch through a short break", () => {
+  for (const [minutes, expected] of [
+    [330, []],
+    [331, [15]],
+    [470, [15]],
+    [480, [15]],
+    [481, [15, 30]],
+  ]) {
+    assert.deepEqual(
+      breakPlan(360, 360 + minutes).map((b) => b.minutes),
+      expected,
+    );
+  }
+});
+test("long run includes breaks once, shifts following stops and blocks a tight next run", () => {
+  const run = { ...db.runs[0], extra: 110, start: 360 };
+  const c = calc(run);
+  assert.equal(c.rest, 45);
+  assert.equal(c.now, run.start + c.drive + c.wait + c.service + 45);
+  assert.equal(
+    c.stops.at(-1).eta,
+    c.stops.at(-2).leave +
+      duration(c.stops.at(-1).leg, run) +
+      c.breaks.filter((b) => b.at === c.stops.at(-2).leave).reduce((n, b) => n + b.minutes, 0),
+  );
+  assert.ok(
+    check(run, [run, { ...run, id: 99, ids: [], start: c.now + 19 }]).errs.some((s) =>
+      s.includes("Vehicle busy"),
+    ),
+  );
+  assert.deepEqual(calc(run).breaks, c.breaks);
+});
+test("waiting can absorb break time without losing lunch", () => {
+  const run = { ...db.runs[0], start: 360 };
+  const first = db.orders.find((o) => o.id === run.ids[0]);
+  first.kind = "Pickup";
+  first.start = "13:40";
+  first.end = "16:00";
+  const c = calc(run);
+  assert.equal(c.rest, 45);
+  assert.equal(c.now, run.start + c.drive + c.wait + c.service + c.rest);
+  assert.equal(c.stops[0].leave, 820 + c.stops[0].service);
 });

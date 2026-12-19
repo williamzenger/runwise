@@ -2,7 +2,7 @@ import { cargoLabel, requirements } from "./fleet.js";
 import { formatTime } from "./utils.js";
 
 // Use exact A4 points so printer margins and browser chrome cannot reflow a stop.
-export async function runPdf({ title, driver, day, base, start, now, km, stops }) {
+export async function runPdf({ title, driver, day, base, start, now, km, stops, breaks = [] }) {
   const { PDFDocument, StandardFonts, rgb, PageSizes } = await import("pdf-lib");
   const doc = await PDFDocument.create();
   doc.setTitle("Runwise · " + title + " · " + day);
@@ -132,6 +132,29 @@ export async function runPdf({ title, driver, day, base, start, now, km, stops }
       regular,
       muted,
     );
+    if (breaks.length)
+      text(
+        "Planned breaks    " +
+          breaks
+            .map(
+              (b) =>
+                b.kind +
+                " " +
+                formatTime(b.at) +
+                " - " +
+                formatTime(b.at + b.minutes) +
+                " (" +
+                b.minutes +
+                " min)",
+            )
+            .join("    /    "),
+        23,
+        20,
+        8,
+        545,
+        bold,
+        blue,
+      );
     await Promise.all(images);
   }
   return doc.save();

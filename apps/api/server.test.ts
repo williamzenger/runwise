@@ -10,6 +10,7 @@ it("relational roundtrip, row policies, cross-company denial, role checks and ro
   const db = new PGlite();
   try {
     await db.exec(readFileSync("supabase/migrations/202612180001_dispatch.sql", "utf8"));
+    await db.exec(readFileSync("supabase/migrations/20261219000100_pilot_proofs.sql", "utf8"));
     const a = { org: crypto.randomUUID(), user: crypto.randomUUID() },
       b = { org: crypto.randomUUID(), user: crypto.randomUUID() };
     for (const who of [a, b]) {
@@ -81,6 +82,13 @@ it("relational roundtrip, row policies, cross-company denial, role checks and ro
       tx(a, (q) => save(q, a, day, 1, { ...data, runs: [{ ...data.runs[0], ids: ["missing"] }] })),
     ).rejects.toThrow();
     expect((await tx(a, (q) => read(q, a.org, day))).revision).toBe(1);
+    await tx(a, (q) =>
+      q("insert into runwise.delivery_proofs values($1,$2,'CN1','{}')", [a.org, day]),
+    );
+    expect((await tx(b, (q) => q("select * from runwise.delivery_proofs"))).rows).toHaveLength(0);
+    await expect(tx(a, (q) => q("delete from runwise.delivery_proofs"))).rejects.toThrow();
+    await db.exec("update runwise.memberships set role='driver'");
+    await expect(tx(a, (q) => read(q, a.org, day), false)).rejects.toThrow("Access denied");
     await db.exec("update runwise.memberships set role='viewer'");
     await expect(tx(a, (q) => save(q, a, day, 1, data))).rejects.toThrow("Access denied");
     expect((await tx(a, (q) => read(q, a.org, day), false)).data).toEqual(data);

@@ -10,7 +10,8 @@ import { render } from "./app.js";
 import { edit } from "./freight.js";
 import { apiFetch } from "./request.js";
 import { say } from "./dom.js";
-import { date } from "./workspace.js";
+import { ui } from "./state.js";
+import { date, watchDay } from "./workspace.js";
 async function start() {
   if (!online || (live && new URLSearchParams(location.search).has("demo"))) {
     const url = online ? "/Runwise.html" : "http://127.0.0.1:8765/Runwise.html";
@@ -34,6 +35,23 @@ async function start() {
   bindActions();
   fit();
   render();
+  watchDay(
+    () =>
+      !document.querySelector('[role="dialog"],.shade') &&
+      !document.activeElement?.matches("input,textarea,select") &&
+      !ui.picked.size,
+    (day) => {
+      if (JSON.stringify(day.depot?.origin) !== JSON.stringify(db.depot?.origin)) {
+        location.reload();
+        return;
+      }
+      initialise(networkData, day);
+      ui.hist = [];
+      ui.focusRun = day.runs.some((r) => r.id === ui.focusRun) ? ui.focusRun : 0;
+      render(true);
+      say("Updated from latest saved day");
+    },
+  );
   const params = new URLSearchParams(location.search);
   const from = params.get("from"),
     id = params.get("retry");

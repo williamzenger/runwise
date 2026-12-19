@@ -312,7 +312,13 @@ export function Management({ screen }: { screen: string }) {
       return (
         <>
           <Hint>
-            Submit a pre-start or report a failed job. Entries save to this depot and planning day.
+            {cloud ? (
+              "Link a Driver account in Drivers → Profile. Drivers sign in separately to record proof."
+            ) : (
+              <a className="blue" target="_blank" rel="noreferrer" href={"?driver=1&date=" + date}>
+                Open driver view ↗
+              </a>
+            )}
           </Hint>
           {d.vehicles
             .filter((v) => v.driver)
@@ -345,12 +351,19 @@ export function Management({ screen }: { screen: string }) {
                           <span className="tag red">Failed</span>
                         ) : (
                           <>
-                            <Action go="completeJob" id={id}>
-                              Complete
-                            </Action>
-                            <Action go="fail" id={id}>
-                              Report failure
-                            </Action>
+                            {cloud || model.orderById(id).arrived ? (
+                              <span>Awaiting driver</span>
+                            ) : (
+                              <>
+                                {" "}
+                                <Action go="completeJob" id={id}>
+                                  Complete
+                                </Action>
+                                <Action go="fail" id={id}>
+                                  Report failure
+                                </Action>
+                              </>
+                            )}
                           </>
                         )}
                       </Row>

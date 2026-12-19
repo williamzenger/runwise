@@ -25,6 +25,11 @@ const profiles = source
   .prepare("select payload from customers where depot=1 order by site")
   .all()
   .map((x) => JSON.parse(String(x.payload)));
+const proofs = source
+  .prepare("select 1 from sqlite_master where type='table' and name='delivery_proofs'")
+  .get()
+  ? source.prepare("select * from delivery_proofs").all()
+  : [];
 source.close();
 async function migrate(q: Query) {
   if (apply)
@@ -39,7 +44,7 @@ async function migrate(q: Query) {
     );
   await scoped(q, who, true, async () => {
     await q("select id from runwise.organisations where id=$1 for update", [who.org]);
-    for (const t of ["days", "customers", "depots", "audit_logs"])
+    for (const t of ["days", "customers", "depots", "audit_logs", "delivery_proofs"])
       ok(
         !(await q("select 1 from runwise." + t + " where org=$1 limit 1", [who.org])).rows.length,
         "Import requires an empty organisation",
@@ -48,6 +53,16 @@ async function migrate(q: Query) {
       const data = JSON.parse(String(row.payload));
       Day.parse(data);
       await save(q, who, String(row.day), 0, { ...data, customers: [] }, Number(row.revision));
+    }
+    for (const p of proofs) {
+      const result = await q(
+        "insert into runwise.delivery_proofs values($1,$2,$3,$4) returning evidence",
+        [who.org, p.day, p.connote, p.evidence],
+      );
+      ok(
+        isDeepStrictEqual(result.rows[0].evidence, JSON.parse(String(p.evidence))),
+        "Proof mismatch",
+      );
     }
     if (defaults)
       await q(
@@ -88,6 +103,7 @@ if (apply) {
 } else {
   const db = new PGlite();
   await db.exec(readFileSync("supabase/migrations/202612180001_dispatch.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261219000100_pilot_proofs.sql", "utf8"));
   await db.query("insert into runwise.organisations values($1,'Test')", [who.org]);
   await db.query("insert into runwise.memberships values($1,$2,'owner')", [who.org, who.user]);
   try {

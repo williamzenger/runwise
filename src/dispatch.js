@@ -107,7 +107,7 @@ function card(r) {
     '</h3><div class="sub">' +
     escapeHtml([v.driver, v.trailer].filter(Boolean).join(" · ")) +
     "</div></div>" +
-    (r.lock ? "" : iconButton("adjust", "Pencil", "Edit run", r.id)) +
+    (r.lock || r.started ? "" : iconButton("adjust", "Pencil", "Edit run", r.id)) +
     iconButton("runmenu", "Ellipsis", "Run options", r.id) +
     "</div>" +
     '<div class="load"><div class="between"><span><b style="color:var(--text)">' +
@@ -140,14 +140,16 @@ function card(r) {
     "</b></button>" +
     (c.errs.length ? '<div class="extra red small">' + escapeHtml(c.errs[0]) + "</div>" : "") +
     (r.pub && !r.lock
-      ? '<div class="extra between"><span class="small muted">Published · v' +
+      ? '<div class="extra between"><span class="small muted">' +
+        (r.returned ? "Returned" : r.started ? "In transit" : "Published") +
+        " · v" +
         (r.version || 1) +
         "</span>" +
-        button("addJobs", "Plus", "Add jobs", "compact", r.id) +
+        (r.returned ? "" : button("addJobs", "Plus", "Add jobs", "compact", r.id)) +
         "</div>" +
         (c.warn.length ? '<div class="extra small red">' + escapeHtml(c.warn[0]) + "</div>" : "")
       : "") +
-    (ui.picked.size && !r.lock
+    (ui.picked.size && !r.returned && !r.lock
       ? '<div class="extra">' +
         button("to", "Plus", "Assign selected (" + ui.picked.size + ")", "blue", r.id) +
         "</div>"

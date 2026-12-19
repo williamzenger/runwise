@@ -1,3 +1,4 @@
+import { guardEvents } from "./pilot.ts";
 import { restorePrivateFields } from "./access.ts";
 import { validatePublication } from "../../packages/validation/publish.ts";
 import { defaults as rosterDefaults } from "../../src/roster.js";
@@ -14,6 +15,7 @@ export async function scoped<T>(
   who: Identity,
   write: boolean,
   fn: (role: string) => Promise<T>,
+  driverEndpoint = false,
 ) {
   const role = (
     await q("select role from runwise.memberships where org=$1 and user_id=$2 for share", [
@@ -21,7 +23,11 @@ export async function scoped<T>(
       who.user,
     ])
   ).rows[0]?.role;
-  if (!["owner", "manager", "dispatcher"].includes(role) && !(role === "viewer" && !write))
+  if (
+    !["owner", "manager", "dispatcher"].includes(role) &&
+    !(driverEndpoint && role === "driver") &&
+    !(role === "viewer" && !write)
+  )
     throw denied();
   await q("set local role runwise_api");
   await q("select set_config('runwise.org',$1,true)", [who.org]);
@@ -83,7 +89,10 @@ export async function save(
   await q("select id from runwise.organisations where id=$1 for update", [org]);
   const old = await read(q, org, day);
   if (old.revision !== rev) return null;
-  if (role) restorePrivateFields(data, old.data, role);
+  if (role) {
+    guardEvents(old.data, data, true);
+    restorePrivateFields(data, old.data, role);
+  }
   if (!importRevision) {
     requireContacts(data, old.data);
     validatePublication(data, old.data);

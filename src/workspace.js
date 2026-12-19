@@ -116,6 +116,18 @@ export function persist(day) {
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       };
       banner.append(backup);
+      if (!/newer version/.test(failure)) {
+        const retry = document.createElement("button");
+        retry.textContent = "Retry save";
+        retry.onclick = async () => {
+          const { db } = await import("./model.js");
+          if (pending || !failure) return;
+          banner.remove();
+          failure = "";
+          persist(db);
+        };
+        banner.append(retry);
+      }
       document.body.append(banner);
     })
     .finally(() => {
@@ -127,4 +139,41 @@ export function persist(day) {
 export async function switchDay(target, extra = {}) {
   await queue;
   if (!failure) location.assign("/Runwise.html?" + new URLSearchParams({ date: target, ...extra }));
+}
+
+// Never replace a draft or a pending write with the result of a background read.
+export function watchDay(ready, apply) {
+  if (!live || !window.setInterval) return;
+  let running = false;
+  const tick = async () => {
+    const base = revision;
+    const idle = () => !pending && !failure && revision === base && !document.hidden && ready();
+    if (running || !idle()) return;
+    running = true;
+    try {
+      const request = async (path) => {
+        const r = await apiFetch(path, { signal: AbortSignal.timeout(8000) });
+        if (!r.ok) throw Error();
+        return r.json();
+      };
+      const marker = await request("/api/revisions/" + date);
+      if (!idle()) return;
+      if (marker.revision > base) {
+        const result = await request(dayUrl);
+        if (!idle() || result.revision <= base) return;
+        apply(result.data);
+        revision = result.revision;
+        dates = result.dates;
+        setupComplete = !!result.setupComplete;
+      }
+      update();
+    } catch {
+      const el = document.getElementById("saveStatus");
+      if (el && idle()) el.textContent = "Sync unavailable";
+    } finally {
+      running = false;
+    }
+  };
+  window.setInterval(tick, 10000);
+  window.addEventListener("online", tick);
 }

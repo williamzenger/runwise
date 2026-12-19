@@ -15,7 +15,7 @@ export function validatePublication(data: Plan, old: Plan) {
     // Recording a stop outcome remains possible even after a breakdown.
     const dispatchFields = (o: (typeof jobs)[number] | undefined) => {
       if (!o) return null;
-      const { history, failure, completedAt, ...fields } = o;
+      const { history, failure, completedAt, arrived, proof, ...fields } = o;
       return fields;
     };
     if (

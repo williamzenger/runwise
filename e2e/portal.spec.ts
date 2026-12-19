@@ -86,7 +86,7 @@ test("working day across management, freight, dispatch, publishing, PDF and relo
   await page.locator("[data-go=nav][data-id=dispatch]").click();
   await expect(page.locator(".runhead")).toHaveCount(3);
   await tap("adjust");
-  await page.locator("#extra").fill("1");
+  await page.locator("#extra").fill("110");
   await tap("setTiming");
   await expect(page.getByRole("heading", { name: /Run sheet/ })).toBeVisible();
   await tap("close");
@@ -96,6 +96,10 @@ test("working day across management, freight, dispatch, publishing, PDF and relo
   await tap("print");
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
   await expect(page.locator("#saveStatus")).toHaveText("Saved locally");
+  const published = await (await request.get("/api/driver/" + date)).json();
+  expect(
+    published.find((r: any) => r.run === 1).schedule.breaks.map((b: any) => b.minutes),
+  ).toEqual([15, 30]);
   await page.reload();
   await expect(page.locator("tbody tr")).toHaveCount(20);
   await page.locator("[data-go=nav][data-id=dispatch]").click();
@@ -398,6 +402,11 @@ test("owner adds a verified account through team controls and dispatcher cannot 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Freight", exact: true })).toBeVisible();
   await expect(page.getByText("Users & permissions")).toHaveCount(0);
+  role = "driver";
+  await page.route("**/api/driver/*", (r) => r.fulfill({ json: [] }));
+  await page.reload();
+  await expect(page.getByText("No published runs assigned for this date.")).toBeVisible();
+  await expect(page.locator("aside")).toHaveCount(0);
 });
 test("account fields show inline hints, focus the first error and clear on correction", async ({
   page,
