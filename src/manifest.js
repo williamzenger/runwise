@@ -122,6 +122,14 @@ function parseRows(rowsIn, matches = new Map()) {
     let fail = (s) => {
       throw Error("Row " + (j + 2) + " · " + s);
     };
+    if (
+      ["cancelled", "failed", "completed"].includes(
+        String(row[h.indexOf("status")] || "")
+          .trim()
+          .toLowerCase(),
+      )
+    )
+      fail("Remove completed, failed and cancelled jobs. Use Rebook for a failed attempt.");
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,28}$/.test(id) || orderById(id))
       fail("Use a new, unique alphanumeric connote.");
     let time = (s) => (s && +s >= 0 && +s < 1 ? formatTime(Math.round(+s * 1440)) : s);

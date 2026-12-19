@@ -89,7 +89,7 @@ export function openStore(file) {
       if (
         !defaults ||
         (old && config(JSON.parse(old.payload)) !== config(data)) ||
-        (!old && !data.orders.length && !data.runs.length)
+        (!old && config(JSON.parse(defaults.payload)) !== config(data))
       ) {
         sql.prepare("INSERT OR REPLACE INTO settings VALUES(?,?)").run(id, config(data));
       }

@@ -53,7 +53,7 @@ function plan(ids) {
     }
   let jobs = ids
     .map(orderById)
-    .filter((o) => !assigned(o.id))
+    .filter((o) => !o.cancelled && !assigned(o.id))
     .sort(
       (a, b) =>
         (closing(a) || "24:00").localeCompare(closing(b) || "24:00") ||

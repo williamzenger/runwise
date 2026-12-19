@@ -1,11 +1,12 @@
+import { customer } from "./customers.js";
 import { lookup } from "./address.js";
 import { normalise } from "./router.js";
 import { live, date } from "./workspace.js";
 import { headers, parseCsv, parseRows } from "./manifest.js";
-import { calc } from "./runs.js";
+import { calc, assignmentStatus } from "./runs.js";
 import { formatNumber, formatTime, sum } from "./utils.js";
 import { duration } from "./router.js";
-import { $, all, button, el, error, info, modal } from "./dom.js";
+import { $, all, button, el, error, info, modal, escapeHtml as h } from "./dom.js";
 import { ui } from "./state.js";
 
 function download(a, name, r) {
@@ -34,7 +35,9 @@ function download(a, name, r) {
             "Revision",
             "Updated at",
           ])
-        : headers,
+        : name === "Freight"
+          ? headers.concat(["Status", "Outcome", "Source connote", "Source day"])
+          : headers,
     ];
   for (let o of a)
     for (let i of o.items) {
@@ -84,6 +87,13 @@ function download(a, name, r) {
         );
         counted.add(j);
       }
+      if (!r && name === "Freight")
+        data.push(
+          assignmentStatus(o),
+          o.cancelled || o.failure?.reason || o.completedAt || "",
+          o.source?.id || "",
+          o.source?.day || "",
+        );
       rows.push(data);
     }
   let l = document.createElement("a");
@@ -173,10 +183,12 @@ function importBox() {
       '<div id="result"></div>',
     button("close", "", "Cancel") +
       button("doimport", "Upload", "Import freight", "primary", "", 'id="upload" disabled'),
+    "wide",
   );
   $("filepick").onchange = async (e) => {
     let f = e.target.files[0];
     if (!f) return;
+    ui.pending = null;
     $("upload").disabled = true;
     $("err").textContent = "";
     $("result").innerHTML = "";
@@ -191,7 +203,7 @@ function importBox() {
           cache = new Map();
         $("result").textContent = "Checking addresses…";
         for (const [i, row] of data.entries()) {
-          if (!e.target.isConnected) return;
+          if (!e.target.isConnected || e.target.files[0] !== f) return;
           const get = (k) => String(row[head.indexOf(k)] || "").trim();
           const q = get("address"),
             sub = get("suburb"),
@@ -210,7 +222,12 @@ function importBox() {
         }
       }
       let a = parseRows(rows, matches);
-      if (!e.target.isConnected) return;
+      if (!e.target.isConnected || e.target.files[0] !== f) return;
+      for (const o of a) {
+        const c = customer(o);
+        if (c?.pj) o.pj = true;
+        if (c?.forklift) o.forklift = true;
+      }
       ui.pending = a;
       $("result").innerHTML =
         "<br>" +
@@ -223,9 +240,36 @@ function importBox() {
               ? " · " + a.filter((o) => o.offNetwork).length + " outside local road map"
               : ""),
         );
+      $("result").innerHTML +=
+        '<div class="scroll fleetPreview"><table><thead><tr><th>Connote</th><th>Task</th><th>Customer</th><th>Address</th><th>Items</th><th>Requirements</th></tr></thead><tbody>' +
+        a
+          .map(
+            (o) =>
+              "<tr>" +
+              [
+                o.id,
+                o.kind,
+                o.name,
+                o.addr + ", " + o.sub,
+                o.items.map((i) => i.q + " " + i.type).join(" + "),
+                [
+                  o.pj && "Pallet jack",
+                  o.forklift && "Forklift",
+                  o.ov && "Oversize",
+                  o.offNetwork && "Outside map",
+                ]
+                  .filter(Boolean)
+                  .join(", "),
+              ]
+                .map((x) => "<td>" + h(x) + "</td>")
+                .join("") +
+              "</tr>",
+          )
+          .join("") +
+        "</tbody></table></div>";
       $("upload").disabled = false;
     } catch (ex) {
-      if (e.target.isConnected) error(ex.message);
+      if (e.target.isConnected && e.target.files[0] === f) error(ex.message);
     }
   };
 }

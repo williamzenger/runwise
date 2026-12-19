@@ -323,14 +323,37 @@ function detail(o) {
       tag(o.plt + " pallet spaces") +
       "</div><h3>Instructions</h3><p>" +
       escapeHtml(o.note || "No instructions") +
-      "</p>",
-    s
-      ? (!r
-          ? iconButton("delete", "Trash2", "Remove consignment", o.id, "danger") +
-            button("edit", "Pencil", "Edit", "", o.id)
-          : button("remove", "", "Unassign", "", o.id)) +
+      "</p>" +
+      (o.cancelled ? '<p class="red">Cancelled · ' + escapeHtml(o.cancelled) + "</p>" : "") +
+      (o.failure
+        ? '<p class="red">' + escapeHtml(o.failure.reason + " · " + o.failure.comment) + "</p>"
+        : "") +
+      '<div class="block row wrap">' +
+      button("duplicateJob", "", "Copy", "compact", o.id) +
+      (!o.cancelled ? button("labels", "", "Labels PDF", "compact", o.id) : "") +
+      (o.failure ? button("retryJob", "", "Rebook", "compact primary", o.id) : "") +
+      (s ? button("cancelJob", "", "Cancel job", "compact danger", o.id) : "") +
+      "</div><h3>Activity</h3>" +
+      ((o.history || [])
+        .slice()
+        .reverse()
+        .map(
+          (e) =>
+            '<div class="step"><div><b>' +
+            escapeHtml(e.event) +
+            "</b><p>" +
+            escapeHtml(new Date(e.at).toLocaleString("en-AU") + " · " + e.by) +
+            "</p></div></div>",
+        )
+        .join("") || "<p>No recorded changes yet.</p>"),
+    o.cancelled
+      ? button("close", "", "Close")
+      : s
+        ? (!r
+            ? button("edit", "Pencil", "Edit", "", o.id)
+            : button("remove", "", "Unassign", "", o.id)) +
           button("assign", "Truck", r ? "Move to run" : "Assign to run", "primary", o.id)
-      : button("showrun", "Route", "View run", "primary", r.id),
+        : button("showrun", "Route", "View run", "primary", r.id),
     "drawer",
   );
 }
@@ -361,9 +384,21 @@ function windowTime(id, selected) {
   }
   return choice(id, times, selected, "No " + (id === "start" ? "start time" : "deadline"));
 }
-function edit(o, appendTo = null) {
+function edit(o, appendTo = null, source = null) {
+  ui.source = source;
+  if (source) {
+    const c = customer(o);
+    if (c)
+      o = {
+        ...o,
+        pj: c.pj || o.pj,
+        forklift: c.forklift ?? o.forklift,
+        person: c.person || o.person,
+        phone: c.phone || o.phone,
+      };
+  }
   ui.appendTo = appendTo;
-  ui.formID = o?.id || "";
+  ui.formID = source ? "" : o?.id || "";
   o = o || {
     kind: ui.filter.kind || "Delivery",
     items: [defaultItem()],
@@ -371,7 +406,9 @@ function edit(o, appendTo = null) {
   modal(
     ui.formID
       ? "Edit " + ui.formID
-      : "New consignment" + (appendTo ? " · " + runTitle(appendTo) : ""),
+      : source
+        ? source.type + " · " + escapeHtml(source.id) + " · " + source.day
+        : "New consignment" + (appendTo ? " · " + runTitle(appendTo) : ""),
     web
       ? ""
       : '<div class="formgrid">' +
@@ -415,6 +452,8 @@ function edit(o, appendTo = null) {
       ? escapeHtml(
           [
             c.preference,
+            c.closed?.length && "Closed: " + c.closed.join(", "),
+            ...Object.entries(c.opening || {}).map(([d, t]) => d + " · opens " + t),
             ...Object.entries(c.closing || {}).map(([d, t]) => d + " · arrive before " + t),
             c.reports?.at(-1)?.comment,
           ]
@@ -458,7 +497,26 @@ function saveFreight(unassigned = false) {
   for (let k of ["name", "person", "phone", "start", "end", "note", "kind"]) o[k] = val(k);
   Object.assign(o, readAddress());
   if (validate(o)) return error(validate(o));
+  const saved = customer(o);
+  if (saved?.pj && !o.pj)
+    return error(
+      "Pallet jack required by this site. Update Customers first to remove the requirement.",
+    );
   const order = position(o);
+  const prior = orderById(ui.formID);
+  if (prior?.source) order.source = prior.source;
+  if (ui.source) order.source = ui.source;
+  if (
+    ui.source?.type === "Rebook" &&
+    db.orders.some(
+      (x) =>
+        !x.cancelled &&
+        x.source?.type === "Rebook" &&
+        x.source.id === ui.source.id &&
+        x.source.day === ui.source.day,
+    )
+  )
+    return error("A replacement already exists on this planning day.");
   let update;
   if (ui.appendTo && !unassigned) {
     // Check the complete proposed load before committing the new job and run together.

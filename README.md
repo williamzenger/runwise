@@ -32,6 +32,16 @@ Each time window field is optional. The picker advances by 15 minutes and retain
 Use **Planning days** to select a date. The computer’s local time determines the default day. A new day inherits saved depot and fleet settings. Orders, runs and vehicle availability start fresh. Existing saved days retain their own settings.
 
 
+## Dispatcher Portal · Phase 5
+
+- **Freight** supports copying, editing unassigned freight, cancelling with a reason and reviewing activity. Unassign draft freight before editing. Published jobs stay on the original run. The activity list starts with changes made in this release. It follows workspace undo and identifies the configured dispatcher. It is an operational history, not an immutable audit log.
+- **Labels PDF** creates one 100 × 150 mm page per piece, up to 500 pages. Code 128 carries the connote number. Piece numbers are printed separately. Print at actual size and test the output on your scanner.
+- **Driver PDA → Report failure** records an unsuccessful visit. Failed deliveries remain on board and failed pickups do not consume space. Review the remaining capacity after each stop on the digital run sheet. Select **Complete** to record successful jobs.
+- **Freight → Failed → Rebook** opens a replacement job on the selected day. Review contacts and enter a new window. The original failed job remains visible. The system prevents a second active replacement for the same source on the same target date. Check other days before rebooking again.
+- **Customers → Add site** creates a site without a booking. **Add address** creates another site for a business. Confirm contacts, forklift, pallet jack, instructions and weekly receiving hours per address. The planner accounts for waiting before opening and blocks closed days and arrivals at or after closing. Review published runs manually if hours change.
+- **Vehicles → Profile → Maintenance** records registration expiry, next service and maintenance notes. Trailer fields are under **Vehicles → Trailers → Edit**. Reminders appear in the portal within 30 days of the selected planning date. These are advisory alerts.
+- **Drivers → Import CSV** accepts a driver-only file. **Profile** lets you update the driver name, phone, preferred area and licence. Renaming updates current and default assignments. Existing saved days keep their original records. Select a date to review run history.
+
 ## Daily operations
 
 The local **Driver PDA** panel simulates a handheld device within the dispatcher session. Submit a pre-start with rego, odometer and condition. A reported defect blocks dispatch until a ready inspection. View reports under **Vehicles → Profile**. Pending checks are visible and do not block planning. No physical device connection or background sync is configured.

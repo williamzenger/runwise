@@ -243,7 +243,7 @@ export function Dispatch() {
         ))}
       </div>
       <div className={"board show-" + ui.mobile}>
-        <Unassigned count={day.orders.filter((o) => !assigned(o.id)).length} />
+        <Unassigned count={day.orders.filter((o) => !o.cancelled && !assigned(o.id)).length} />
         <MapPanel />
         <Runs day={day} />
       </div>

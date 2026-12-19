@@ -1,3 +1,4 @@
+import { AccountField } from "./account-field";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -6,6 +7,10 @@ import { Button } from "../../packages/ui/button";
 import { configureApi } from "../../src/request.js";
 import "../../src/style.css";
 import "./theme.css";
+import { Overview, roles } from "./access";
+const fragment = new URLSearchParams(location.hash.slice(1));
+const recovering =
+  fragment.get("type") === "recovery" || new URLSearchParams(location.search).has("reset");
 const cache = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchOnWindowFocus: false } },
 });
@@ -20,6 +25,16 @@ async function bootstrap() {
   const {
     data: { session },
   } = await client.auth.getSession();
+  if (recovering)
+    return {
+      local: false,
+      recovery:
+        session &&
+        fragment.get("type") === "recovery" &&
+        fragment.get("access_token") === session.access_token
+          ? "valid"
+          : "expired",
+    };
   if (!session) return { local: false };
   const response = await fetch("/api/memberships", {
     headers: { Authorization: "Bearer " + session.access_token },
@@ -30,7 +45,7 @@ async function bootstrap() {
     members: (await response.json()) as { org: string; name: string; role: string }[],
   };
 }
-async function open(org?: string) {
+async function open(org?: string, role?: string, name?: string) {
   if (org && client) {
     const auth = client.auth;
     configureApi(async () => {
@@ -39,8 +54,12 @@ async function open(org?: string) {
       } = await auth.getSession();
       if (!session) throw Error("Sign in again");
       return { Authorization: "Bearer " + session.access_token, "X-Organisation": org };
-    });
+    }, role);
     sessionStorage.setItem("runwise.org", org);
+  }
+  if (role === "viewer" && client) {
+    root.render(<Overview name={name || "Runwise"} client={client} />);
+    return;
   }
   const { mount } = await import("./portal");
   mount(root, client);
@@ -48,13 +67,20 @@ async function open(org?: string) {
 }
 function Session() {
   const { data, error } = useQuery({ queryKey: ["session"], queryFn: bootstrap });
+  const [mismatch, setMismatch] = useState(false);
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const selected = data?.members?.find((m) => m.org === sessionStorage.getItem("runwise.org"))?.org;
+  const [forgot, setForgot] = useState(false);
+  const selected =
+    data?.members?.length === 1
+      ? data.members[0]
+      : data?.members?.find((m) => m.org === sessionStorage.getItem("runwise.org"));
   useEffect(() => {
     if (data?.local || selected)
-      void open(selected).catch(() => setMessage("Startup failed. Reload Runwise."));
+      void open(selected?.org, selected?.role, selected?.name).catch(() =>
+        setMessage("Startup failed. Reload Runwise."),
+      );
   }, [data?.local, selected]);
   if (data?.local || selected) {
     return <div className="splash">{message || "Opening Runwise…"}</div>;
@@ -63,7 +89,116 @@ function Session() {
   return (
     <section className="account grid gap-5 shadow-sm">
       <h1 className="text-brand">Runwise</h1>
-      {error ? (
+      {data?.recovery && !forgot ? (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (busy || data.recovery !== "valid") return;
+            const fields = new FormData(e.currentTarget),
+              password = String(fields.get("password"));
+            if (password !== fields.get("confirm")) return setMessage("Passwords do not match.");
+            setBusy(true);
+            try {
+              const result = await client!.auth.updateUser({ password });
+              if (result.error) throw Error();
+              await client!.auth.signOut({ scope: "local" });
+              sessionStorage.removeItem("runwise.org");
+              location.replace("/Runwise.html?updated=1");
+            } catch {
+              setMessage(
+                "Could not change password. Try a different password or request a new link.",
+              );
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <h2>Reset password</h2>
+          {data.recovery === "valid" ? (
+            <>
+              <AccountField
+                label="New password"
+                className="inp"
+                type="password"
+                required
+                name="password"
+                autoComplete="new-password"
+                minLength={8}
+              />
+              <AccountField
+                label="Confirm password"
+                className="inp"
+                type="password"
+                required
+                name="confirm"
+                autoComplete="new-password"
+                minLength={8}
+              />
+              <Button disabled={busy}>Update password</Button>
+            </>
+          ) : (
+            <p>This link is invalid or has expired.</p>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setForgot(true);
+              setMessage("");
+            }}
+          >
+            Request another link
+          </Button>
+          <span role="alert">{message}</span>
+        </form>
+      ) : forgot ? (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (busy) return;
+            const email = String(new FormData(e.currentTarget).get("email")).trim();
+            setBusy(true);
+            setMessage("");
+            try {
+              const result = await client!.auth.resetPasswordForEmail(email, {
+                redirectTo: location.origin + "/Runwise.html?reset=1",
+              });
+              if (result.error) throw Error();
+              setMessage("If the account exists, check your inbox for a password reset link.");
+            } catch {
+              setMessage("Could not request a reset link. Please try again later.");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <h2>Forgot password?</h2>
+          <p>Enter your work email to request a reset link.</p>
+          <AccountField
+            label="Email"
+            className="inp"
+            type="email"
+            name="email"
+            autoComplete="email"
+            required
+          />
+          <Button disabled={busy}>Send reset link</Button>
+          <Button
+            type="button"
+            disabled={busy}
+            variant="outline"
+            onClick={() => {
+              if (recovering) location.replace("/Runwise.html");
+              setForgot(false);
+              setMessage("");
+            }}
+          >
+            Back to sign in
+          </Button>
+          <span role="status">{message}</span>
+        </form>
+      ) : error ? (
         <p>Connection unavailable. Check the API and reload.</p>
       ) : data?.members ? (
         <>
@@ -113,33 +248,44 @@ function Session() {
                 Creating a new workspace makes you its owner. If your company already uses Runwise,
                 ask your administrator for access.
               </p>
-              <label>
-                Company name
-                <input
-                  className="inp"
-                  name="organisation"
-                  required
-                  minLength={2}
-                  maxLength={100}
-                  autoComplete="organization"
-                />
-              </label>
+              <AccountField
+                label="Company name"
+                className="inp"
+                name="organisation"
+                required
+                minLength={2}
+                maxLength={100}
+                autoComplete="organization"
+              />
               <Button disabled={busy}>Create workspace</Button>
               <span role="alert">{message}</span>
             </form>
           )}
           {data.members.map((m) => (
-            <Button key={m.org} onClick={() => open(m.org)}>
-              {m.name} · {m.role}
+            <Button key={m.org} onClick={() => open(m.org, m.role, m.name)}>
+              {m.name} · {roles[m.role]}
             </Button>
           ))}
         </>
       ) : (
         <form
+          onInput={(e) => {
+            if (!register || !mismatch) return;
+            const fields = new FormData(e.currentTarget);
+            if (!fields.get("confirm") || fields.get("password") === fields.get("confirm"))
+              setMismatch(false);
+          }}
           onSubmit={async (e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
             if (busy) return;
+            if (register && form.get("password") !== form.get("confirm")) {
+              setMessage("");
+              setMismatch(true);
+              e.currentTarget.querySelector<HTMLInputElement>('input[name="confirm"]')?.focus();
+              return;
+            }
+            setMismatch(false);
             setBusy(true);
             setMessage("");
             try {
@@ -168,21 +314,52 @@ function Session() {
           }}
         >
           <h2>{register ? "Create your account" : "Sign in to dispatch"}</h2>
-          <label>
-            Email
-            <input className="inp" name="email" type="email" required autoComplete="email" />
-          </label>
-          <label>
-            Password
-            <input
-              className="inp"
+          <AccountField
+            label="Email"
+            className="inp"
+            name="email"
+            type="email"
+            required
+            autoComplete="email"
+          />
+          <AccountField
+            key={register ? "register" : "signIn"}
+            label="Password"
+            className="inp"
+            type="password"
+            name="password"
+            required
+            autoComplete={register ? "new-password" : "current-password"}
+            minLength={register ? 8 : undefined}
+            placeholder={register ? "At least 8 characters" : undefined}
+          />
+          {register && (
+            <AccountField
+              label="Confirm password"
+              name="confirm"
               type="password"
-              name="password"
               required
-              autoComplete={register ? "new-password" : "current-password"}
-              minLength={register ? 8 : undefined}
+              autoComplete="new-password"
+              placeholder="Re-enter your password"
+              fieldError={mismatch ? "Passwords do not match." : ""}
             />
-          </label>
+          )}
+          {!register && (
+            <button
+              type="button"
+              className="text-brand text-right"
+              disabled={busy}
+              onClick={() => {
+                setForgot(true);
+                setMessage("");
+              }}
+            >
+              Forgot password?
+            </button>
+          )}
+          {!register && location.search.includes("updated=1") && (
+            <p>Password updated. Sign in with your new password.</p>
+          )}
           <Button type="submit" disabled={busy}>
             {register ? "Register" : "Sign in"}
           </Button>
@@ -191,6 +368,7 @@ function Session() {
             variant="outline"
             disabled={busy}
             onClick={() => {
+              setMismatch(false);
               setRegister(!register);
               setMessage("");
             }}

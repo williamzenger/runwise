@@ -10,9 +10,11 @@ import {
   vehicleById,
 } from "./model.js";
 import { formatNumber, minutes, sum } from "./utils.js";
-import { closing, weekday } from "./customers.js";
+import { customer, closing, weekday } from "./customers.js";
 import { equipment, unavailable } from "./roster.js";
 import { isFlatbed } from "./fleet.js";
+import { due, driverInfo } from "./staff.js";
+import { date } from "./workspace.js";
 import { duration } from "./router.js";
 
 // Times are minutes from midnight at the depot. Distances are metres until display.
@@ -38,9 +40,19 @@ function calc(r) {
   const peak = { ...load };
   if (db.vehicles && [v.kg, v.cube, v.lengthCm, v.widthCm, v.heightCm].some((n) => !n))
     warn.push("Some vehicle limits are unset. Check weight, volume and fit manually.");
+  const trailer = db.trailers?.find((t) => t.id === v.trailer);
+  for (const reminder of [
+    due(v.expiry, date, "Vehicle rego"),
+    due(v.service, date, "Vehicle service"),
+    due(trailer?.expiry, date, "Trailer rego"),
+    due(trailer?.service, date, "Trailer service"),
+    due(driverInfo(db, v.driver).profile.expiry, date, "Driver licence"),
+  ])
+    if (reminder) warn.push(reminder);
   const block = unavailable(db, v);
   if (block) errs.push(block);
   if (db.off.includes(v.id)) errs.push("Vehicle unavailable");
+  if (a.some((o) => o.cancelled)) errs.push("Cancelled freight cannot be assigned");
   if (a.some((o) => o.tl) && !v.tl) errs.push("Tail lift required");
   if (a.some((o) => o.pj) && !(v.pj ?? v.tl)) errs.push("Pallet jack required");
   if (a.some((o) => o.ov) && !isFlatbed(v)) errs.push("Oversize requires flatbed review");
@@ -88,6 +100,12 @@ function calc(r) {
     group.eta = now;
     const end = Math.min(...group.map((b) => (b.end ? minutes(b.end) : 1440))),
       start = Math.max(...group.map((b) => minutes(b.start)));
+    for (const job of group) {
+      const site = customer(job);
+      if (site?.pj && !(v.pj ?? v.tl)) errs.push(job.id + " · site requires a pallet jack");
+      if (site?.closed?.includes(weekday())) errs.push(job.id + " · closed on " + weekday());
+      now = Math.max(now, minutes(site?.opening?.[weekday()]));
+    }
     if (isPick(o)) now = Math.max(start, now);
     if (isPick(o) && now > end) errs.push("Pickup window missed · " + o.id);
     if (!isPick(o) && (start || end < 1440)) {
@@ -106,10 +124,17 @@ function calc(r) {
     wait += group.wait;
     for (const b of group)
       for (const k in load) {
-        load[k] += b[k] * (isPick(b) ? 1 : -1);
+        load[k] += b.failure ? 0 : b[k] * (isPick(b) ? 1 : -1);
         peak[k] = Math.max(load[k], peak[k]);
       }
     group.free = v.cap - load.plt;
+    group.remaining = [
+      v.cap && group.free + " PLT",
+      v.kg && formatNumber(v.kg - load.kg) + " kg",
+      v.cube && formatNumber(v.cube - load.cube) + " m³",
+    ]
+      .filter(Boolean)
+      .join(" · ");
     group.service =
       6 +
       (r.extra || 0) +
@@ -127,7 +152,7 @@ function calc(r) {
     errs.push("Needs " + peak.plt + " spaces · " + v.cap + " available");
   if (v.kg && peak.kg > v.kg) errs.push("Payload exceeds " + formatNumber(v.kg) + " kg");
   if (v.cube && peak.cube > v.cube) errs.push("Volume exceeds " + v.cube + " m³");
-  if (now > 18 * 60) errs.push("Returns after shift ends at 18:00");
+  if (now > 18 * 60) errs.push("Returns after depot cutoff at 18:00");
   return {
     v,
     stops,
@@ -161,7 +186,17 @@ function check(r, runs = db.runs, ignore = []) {
   return c;
 }
 const assignmentStatus = (o) =>
-  assigned(o.id)?.pub ? "Published" : assigned(o.id) ? "Assigned" : "Unassigned";
+  o.cancelled
+    ? "Cancelled"
+    : o.failure
+      ? "Failed"
+      : o.completedAt
+        ? "Completed"
+        : assigned(o.id)?.pub
+          ? "Published"
+          : assigned(o.id)
+            ? "Assigned"
+            : "Unassigned";
 function move(runs, ids, id) {
   return runs.map((r) => {
     if (r.pub) {
@@ -187,7 +222,10 @@ export function revisePublished(ids, id) {
 }
 function moveCheck(ids, id) {
   if (!ids.length) return "Select freight first";
-  if (new Set(ids).size !== ids.length || ids.some((id) => !db.orders.some((o) => o.id === id)))
+  if (
+    new Set(ids).size !== ids.length ||
+    ids.some((id) => !db.orders.some((o) => o.id === id && !o.cancelled))
+  )
     return "Check the selected connotes.";
   const target = runById(id);
   if (+id && !target) return "Run unavailable";

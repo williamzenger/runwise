@@ -7,6 +7,10 @@ import { fit, initMap } from "./map.js";
 import { bindActions } from "./actions.js";
 import { render } from "./app.js";
 
+import { edit } from "./freight.js";
+import { apiFetch } from "./request.js";
+import { say } from "./dom.js";
+import { date } from "./workspace.js";
 async function start() {
   if (!online || (live && new URLSearchParams(location.search).has("demo"))) {
     const url = online ? "/Runwise.html" : "http://127.0.0.1:8765/Runwise.html";
@@ -30,6 +34,20 @@ async function start() {
   bindActions();
   fit();
   render();
+  const params = new URLSearchParams(location.search);
+  const from = params.get("from"),
+    id = params.get("retry");
+  if (id && /^\d{4}-\d{2}-\d{2}$/.test(from) && from < date) {
+    try {
+      const response = await apiFetch("/api/days/" + from);
+      const job = (await response.json()).data.orders.find((o) => o.id === id && o.failure);
+      if (!job) throw Error();
+      edit({ ...job, start: "", end: "" }, null, { type: "Rebook", id, day: from });
+      history.replaceState(null, "", "?date=" + date);
+    } catch {
+      say("Could not retrieve the failed booking. Reopen the original day to retry.");
+    }
+  }
   if (live && !db.depot && !setupComplete) guide();
 }
 

@@ -101,11 +101,21 @@ export async function runPdf({ title, driver, day, base, start, now, km, stops }
         pickup = o.kind === "Pickup";
       const cargo = cargoLabel(g);
       const req = requirements(g);
-      const special = [req, (o.start || o.end) && "Time window", o.note && "Instructions"]
-        .filter(Boolean).join(" · ");
-      if (i % 2) page.drawRectangle({
-        x: 23, y: mid - pitch / 2, width: 549, height: pitch - 0.4, color: rgb(0.96, 0.97, 0.99),
-      });
+      const special = [
+        req,
+        (o.start || o.end) && "Time window",
+        (o.note || o.siteInstructions) && "Instructions",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      if (i % 2)
+        page.drawRectangle({
+          x: 23,
+          y: mid - pitch / 2,
+          width: 549,
+          height: pitch - 0.4,
+          color: rgb(0.96, 0.97, 0.99),
+        });
       text(o.id, 27, y, size, 63, bold);
       text(pickup ? "PICK" : "DEL", 94, y, size - 0.5, 28, bold, pickup ? blue : muted);
       text(o.addr + ", " + o.sub + (o.postcode ? " " + o.postcode : ""), 126, y, size, 174);

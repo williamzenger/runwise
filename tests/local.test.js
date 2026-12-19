@@ -375,7 +375,13 @@ test(
       const client = db.read(day).data.customers.find((c) => c.name === "Extra").key;
       reload.click("client", String(client));
       assert.match(reload.dialog.innerHTML, /13:30/);
-      reload.enter({ Friday: "13:30", pref: "Call first" });
+      reload.click("prefSave", String(client), "Both contact fields are required.");
+      reload.enter({
+        Friday: "13:30",
+        pref: "Call first",
+        sitePerson: "Lee",
+        sitePhone: "0400000000",
+      });
       reload.click("prefSave", String(client));
       await tick();
       const next = db.read("2026-12-18").data;

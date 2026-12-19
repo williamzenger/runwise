@@ -8,6 +8,8 @@ import {
   fleetColumns,
   fleetTemplate,
   previewFleet,
+  driverColumns,
+  previewDrivers,
 } from "./fleet-import.js";
 import { db, vehicleById, runById } from "./model.js";
 import { live, setupComplete, date, dates, switchDay, today } from "./workspace.js";
@@ -40,7 +42,12 @@ function steps() {
       "Assign a driver in Vehicles or import a fleet CSV.",
       "fleetSetup",
     ],
-    [!!db.orders.length, "Add freight", "Create a consignment or import a manifest.", "new"],
+    [
+      db.orders.some((o) => !o.cancelled),
+      "Add freight",
+      "Create a consignment or import a manifest.",
+      "new",
+    ],
     [
       db.runs.some((r) => r.ids.length),
       "Plan a run",
@@ -213,7 +220,8 @@ export function vehicleForm(id) {
     '<div class="formgrid">' +
       field("Vehicle ID", inp("reg", v.id, "e.g. HR01", "text", v.id ? "disabled" : "")) +
       field("Rego", inp("rego", v.rego, "Licence plate")) +
-      field("Service date", inp("service", v.service, "", "date")) +
+      field("Rego expiry", inp("vehicleExpiry", v.expiry, "", "date")) +
+      field("Next service due", inp("service", v.service, "", "date")) +
       field("Vehicle type", choice("vehicleType", vehicleTypes, v.type)) +
       '<label class="check"><input id="lift" type="checkbox" ' +
       mark(v.tl) +
@@ -302,6 +310,7 @@ export function saveVehicle() {
   commit(() => {
     data.rego = val("rego").toUpperCase();
     data.service = val("service");
+    data.expiry = val("vehicleExpiry");
     if (data.type !== "Prime mover" && vehicleById(ui.vehicleId)?.type === "Prime mover")
       data.trailer = "";
     if (ui.vehicleId) Object.assign(vehicleById(ui.vehicleId), data);
@@ -309,13 +318,16 @@ export function saveVehicle() {
   }, "Vehicle saved");
   fleetManager("vehicles");
 }
-export function fleetImport() {
+export function fleetImport(afterDrivers) {
+  const driversOnly = !!afterDrivers;
   let preview = [];
   modal(
-    "Import vehicles & drivers",
-    '<p>One row per vehicle. Use the first five columns in the template. Remove example rows before importing. Leave pallet spaces blank for vans and prime movers. Driver names are optional. Load limits are optional.</p><p class="small muted">' +
-      vehicleTypes.join(" · ") +
-      "</p><br>" +
+    driversOnly ? "Import drivers" : "Import vehicles & drivers",
+    (driversOnly
+      ? "<p>One row per driver. Only Driver name is required. Use YYYY-MM-DD for expiry dates.</p>"
+      : '<p>One row per vehicle. Use the first five columns in the template. Remove example rows before importing. Leave pallet spaces blank for vans and prime movers. Driver names are optional. Load limits are optional.</p><p class="small muted">' +
+        vehicleTypes.join(" · ") +
+        "</p><br>") +
       '<div class="row wrap"><button class="btn" id="pairTemplate">Download CSV template</button><input type="file" accept=".csv,text/csv" id="pairFile" aria-label="Choose fleet CSV"></div><div id="pairPreview" aria-live="polite"></div>',
     button("close", "", "Cancel") +
       '<button class="btn primary" id="pairConfirm" disabled>Confirm import</button>',
@@ -327,9 +339,11 @@ export function fleetImport() {
   $("pairTemplate").onclick = () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
-      new Blob(["\ufeff", fleetTemplate], { type: "text/csv;charset=utf-8" }),
+      new Blob(["\ufeff", driversOnly ? driverColumns.join(",") : fleetTemplate], {
+        type: "text/csv;charset=utf-8",
+      }),
     );
-    a.download = "Runwise-Fleet.csv";
+    a.download = driversOnly ? "Runwise-Drivers.csv" : "Runwise-Fleet.csv";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
@@ -344,7 +358,7 @@ export function fleetImport() {
       if (f.size > 2e6) throw Error("Use a CSV file under 2 MB.");
       const text = await f.text();
       if (!file.isConnected || f !== file.files[0]) return;
-      preview = previewFleet(text, db.vehicles);
+      preview = driversOnly ? previewDrivers(text, db.drivers) : previewFleet(text, db.vehicles);
       const errors = preview.filter((r) => r.error).length;
       previewBox.innerHTML =
         "<br>" +
@@ -353,11 +367,13 @@ export function fleetImport() {
             " rows · " +
             (errors
               ? errors + " errors. Fix the CSV and select it again."
-              : "Review before confirming. No vehicles have been added yet."),
+              : "Review before confirming. Nothing has been added yet."),
           errors ? "amber" : "",
         ) +
         '<div class="scroll fleetPreview"><table><thead><tr>' +
-        ["Row", "Check", ...fleetColumns].map((h) => "<th>" + h + "</th>").join("") +
+        ["Row", "Check", ...(driversOnly ? driverColumns : fleetColumns)]
+          .map((h) => "<th>" + h + "</th>")
+          .join("") +
         "</tr></thead><tbody>" +
         preview
           .map(
@@ -382,6 +398,13 @@ export function fleetImport() {
   confirm.onclick = () => {
     if (confirm.disabled || !preview.length || preview.some((r) => r.error)) return;
     confirm.disabled = true;
+    if (driversOnly) {
+      commit(() => {
+        db.drivers.push(...preview.map((r) => r.profile.name));
+        (db.staff ??= []).push(...preview.map((r) => r.profile));
+      }, preview.length + " drivers added");
+      return afterDrivers();
+    }
     commit(() => {
       db.vehicles.push(...preview.map((r) => r.vehicle));
       ensureRoster(db);

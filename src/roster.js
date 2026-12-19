@@ -65,12 +65,13 @@ export function assignPair(v, driver, trailer, regular) {
   else v.regular ??= { driver: v.driver, trailer: v.trailer || "" };
   Object.assign(v, { driver, trailer });
 }
-export function defaults({ vehicles, depot, company, dispatcher, drivers, trailers }) {
+export function defaults({ vehicles, depot, company, dispatcher, drivers, trailers, staff }) {
   return {
     vehicles: vehicles.map(({ regular, prestart, ...v }) => ({ ...v, ...regular })),
     depot,
     company,
     dispatcher,
+    ...(staff ? { staff } : {}),
     drivers,
     trailers: trailers?.map(({ off, ...t }) => t),
   };

@@ -251,7 +251,7 @@ test("Weekly customer closing time is a hard arrival cutoff, scoped to one site"
   const run = { ...runById(1), ids: [order.id] };
   run.start += 810 - calc(run).stops[0].eta;
   assert.equal(calc(run).stops[0].eta, 810);
-  assert.equal(weekday("2026-12-18"),"Friday");
+  assert.equal(weekday("2026-12-18"), "Friday");
   c.closing[weekday()] = "13:30";
   assert.ok(calc(run).errs.some((s) => s.includes("closing 13:30")));
   assert.equal(calc({ ...run, start: run.start - 1 }).errs.length, 0);
@@ -262,4 +262,29 @@ test("New freight requires both contact fields", () => {
   const order = db.orders[0];
   assert.match(validate({ ...order, person: "" }), /Contact/);
   assert.match(validate({ ...order, phone: " " }), /Contact/);
+});
+
+test("site hours wait before service, closed days block, failed freight stays on board", () => {
+  const o = db.orders[0],
+    c = remember(o),
+    run = { ...runById(1), ids: [o.id] };
+  c.opening = { [weekday()]: "09:00" };
+  const visit = calc(run).stops[0];
+  assert.equal(visit.wait + visit.eta, 540);
+  c.closed = [weekday()];
+  assert.match(calc(run).errs.join(), /closed on/);
+  o.failure = { reason: "Closed" };
+  assert.equal(calc(run).stops[0].free, visit.free - o.plt);
+  const pickup = db.orders.find((x) => x.kind === "Pickup");
+  pickup.failure = { reason: "No access" };
+  assert.equal(calc({ ...run, ids: [pickup.id] }).peak.plt, 0);
+});
+test("cancelled freight stays out of planning and manual moves", () => {
+  const job = db.orders[0];
+  job.cancelled = "Duplicate";
+  assert.ok(moveCheck([job.id], 1));
+  assert.equal(
+    plan([job.id]).runs.some((r) => r.ids.includes(job.id)),
+    false,
+  );
 });

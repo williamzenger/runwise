@@ -1,5 +1,7 @@
-import { operations } from "./operations.js";
-import { remember } from "./customers.js";
+import { labelPdf } from "./labels.js";
+import { switchDay } from "./workspace.js";
+import { drivers, operations } from "./operations.js";
+import { customer, remember } from "./customers.js";
 import { unavailable, equipment } from "./roster.js";
 import { runPdf } from "./print.js";
 import { depot, vehicleById } from "./model.js";
@@ -325,7 +327,7 @@ function review() {
         })
         .join("") +
       info(
-        db.orders.filter((o) => !assigned(o.id)).length +
+        db.orders.filter((o) => !o.cancelled && !assigned(o.id)).length +
           " unassigned consignments will remain on the board.",
       ),
     ok("publish", "Publish runs", "", "Send"),
@@ -336,9 +338,7 @@ function fleetDialog(t) {
   let drivers = t === "drivers";
   modal(
     drivers ? "Drivers" : "Vehicles",
-    info(
-      "Default driver pairings · Vehicles with a tail lift also carry a pallet jack.",
-    ) +
+    info("Default driver pairings · Vehicles with a tail lift also carry a pallet jack.") +
       "<br>" +
       fleet
         .map(
@@ -402,11 +402,7 @@ function go(a, id, t) {
     if (["optimise", "newrun", "assign", "createFor"].includes(a) && !fleet.length)
       return vehicleForm();
     if (a === "optimise" && !db.orders.length && !setupComplete) return guide();
-    if (
-      a === "nav" &&
-      !db.depot &&
-      ["drivers", "trailers", "customers", "pda"].includes(id)
-    )
+    if (a === "nav" && !db.depot && ["drivers", "trailers", "customers", "pda"].includes(id))
       return depotEditor();
     if (operations(a, id)) return;
     if (a === "nav" && id === "calendar") return calendar();
@@ -414,7 +410,8 @@ function go(a, id, t) {
       return db.depot ? fleetManager(id) : depotEditor();
     if (a === "guide") return guide();
     if (a === "day") return openDay(id);
-    if (a === "fleetImport") return fleetImport();
+    if (a === "fleetImport" || a === "driverImport")
+      return fleetImport(a === "driverImport" ? drivers : null);
     if (a === "fleetSetup") return fleetManager("vehicles");
     if (a === "vehicleForm") return vehicleForm(id);
     if (a === "saveVehicle") return saveVehicle();
@@ -422,10 +419,14 @@ function go(a, id, t) {
       return removeVehicle(id, a === "confirmVehicle");
   }
   switch (a) {
-    case "print":
+    case "print": {
       if (!r?.pub) return;
+      const report = calc(r);
       return runPdf({
-        ...calc(r),
+        ...report,
+        stops: report.stops.map((group) =>
+          group.map((job) => ({ ...job, siteInstructions: customer(job)?.preference })),
+        ),
         title: runTitle(r) + " · v" + (r.version || 1),
         driver: [vehicleById(r.v).driver, vehicleById(r.v).rego, vehicleById(r.v).trailer]
           .filter(Boolean)
@@ -443,7 +444,7 @@ function go(a, id, t) {
           setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         })
         .catch(() => say("PDF could not be generated. Please retry."));
-
+    }
     case "nav":
       if (["drivers", "vehicles"].includes(id)) fleetDialog(id);
       else navigate(id);
@@ -554,20 +555,60 @@ function go(a, id, t) {
     case "savefreight":
       saveFreight();
       break;
-    case "delete":
-      modal(
-        "Remove " + id + "?",
-        "<p>This removes the unassigned consignment from this day.</p>",
-        ok("confirmdelete", "Remove", id),
+    case "duplicateJob":
+      return edit(o, null, { type: "Copy", id, day: date });
+    case "labels":
+      t.disabled = true;
+      return labelPdf(o,date,{company:db.company,depot,preference:customer(o)?.preference})
+        .then((bytes) => {
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+          link.download = "Runwise-" + id + "-labels.pdf";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+        })
+        .catch((e) => say(e.message))
+        .finally(() => {
+          t.disabled = false;
+        });
+    case "cancelJob":
+      return modal(
+        "Cancel " + id + "?",
+        field("Reason", inp("cancelReason")) +
+          info("The connote stays in Freight and is removed from any unlocked draft."),
+        ok("cancelConfirm", "Cancel job", id),
       );
-      break;
-    case "confirmdelete":
-      commit(() => (db.orders = db.orders.filter((x) => x !== o)), "Consignment removed", {
-        fit: true,
-      });
-      break;
+    case "cancelConfirm": {
+      const reason = val("cancelReason"),
+        run = assigned(id);
+      if (!reason || run?.lock || run?.pub)
+        return error("Enter a reason for an unlocked, unpublished job.");
+      return commit(
+        () => {
+          o.cancelled = reason;
+          if (run) run.ids = run.ids.filter((i) => i !== id);
+        },
+        "Job cancelled",
+        { fit: true },
+      );
+    }
+    case "retryJob":
+      return modal(
+        "Rebook " + id,
+        field("New planning day", inp("retryDay", date, "", "date", 'min="' + date + '"')) +
+          info(
+            "Review the new booking and time window before saving. The original failed attempt stays on its run.",
+          ),
+        ok("retryConfirm", "Review booking", id),
+      );
+    case "retryConfirm": {
+      const target = val("retryDay");
+      if (!target || target < date) return error("Choose this planning day or later.");
+      if (target !== date) return switchDay(target, { from: date, retry: id });
+      return edit({ ...o, start: "", end: "" }, null, { type: "Rebook", id, day: date });
+    }
     case "addJobs": {
-      const jobs = db.orders.filter((o) => !assigned(o.id));
+      const jobs = db.orders.filter((o) => !o.cancelled && !assigned(o.id));
       return modal(
         "Add jobs · " + runTitle(r),
         info(
@@ -736,7 +777,9 @@ function go(a, id, t) {
     }
     case "optimise":
       planningDialog(
-        ui.picked.size ? [...ui.picked] : db.orders.filter((o) => !assigned(o.id)).map((o) => o.id),
+        ui.picked.size
+          ? [...ui.picked]
+          : db.orders.filter((o) => !o.cancelled && !assigned(o.id)).map((o) => o.id),
       );
       break;
     case "plan":
@@ -761,6 +804,7 @@ function go(a, id, t) {
         () =>
           runs.forEach((r) => {
             r.pub = true;
+            r.driverAtPublish = vehicleById(r.v).driver;
             r.lock = false;
             r.version = 1;
             r.publishedAt = new Date().toISOString();
@@ -800,10 +844,7 @@ function go(a, id, t) {
       render(true);
       break;
     case "export":
-      download(
-        freightRows(),
-        "Freight",
-      );
+      download(freightRows(), "Freight");
       break;
     case "csvsheet":
       download(calc(r).stops.flat(), date + "-" + r.v + "-Run-" + id, r);

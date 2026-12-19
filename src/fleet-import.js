@@ -84,3 +84,52 @@ export function previewFleet(text, existing) {
   if (!preview.length || preview.length > 500) throw Error("Use 1–500 vehicle and driver pairs.");
   return preview;
 }
+
+export const driverColumns = [
+  "Driver name",
+  "Phone",
+  "Licence class",
+  "Licence expiry",
+  "Preferred area",
+];
+export function previewDrivers(text, existing) {
+  const [header, ...rows] = parseCsv(text.replace(/^\uFEFF/, ""));
+  const cols = header?.map(key) || [];
+  const indices = driverColumns.map((h) => cols.indexOf(key(h)));
+  if (
+    indices[0] === -1 ||
+    new Set(cols).size !== cols.length ||
+    cols.some((h) => !driverColumns.map(key).includes(h))
+  )
+    throw Error("Include Driver name and use only unique template headers.");
+  const seen = new Set(existing.map(key));
+  const preview = [];
+  for (const [i, row] of rows.entries()) {
+    if (!row.some(clean)) continue;
+    const fields = indices.map((n) => clean(row[n]));
+    const [name, phone, cls, expiry, area] = fields;
+    const licence = cls.toUpperCase();
+    let error = "";
+    if (row.length !== cols.length) error = "Check column count";
+    else if (!name || name.length > 80 || seen.has(key(name)))
+      error = "Missing, long or duplicate name";
+    else if (licence && !["C", "LR", "MR", "HR", "HC", "MC"].includes(licence))
+      error = "Unknown licence class";
+    else if (
+      expiry &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(expiry) ||
+        !Number.isFinite(Date.parse(expiry)) ||
+        new Date(expiry).toISOString().slice(0, 10) !== expiry)
+    )
+      error = "Expiry must be YYYY-MM-DD";
+    seen.add(key(name));
+    preview.push({
+      line: i + 2,
+      fields,
+      error,
+      profile: { name, phone, licence, expiry, area },
+    });
+  }
+  if (!preview.length || preview.length > 500) throw Error("Use 1–500 drivers.");
+  return preview;
+}
