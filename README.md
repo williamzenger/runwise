@@ -1,4 +1,4 @@
-# Runwise 2.0.0-alpha.1
+# Runwise 2.0.0-alpha.4
 
 Standalone Australian freight dispatch portal. The v1.5.0 tag preserves the original application. This local preview uses React, TypeScript, Vite, Tailwind CSS, Fastify and SQLite. The optional PostgreSQL adapter and Supabase Auth integration are documented in [the configuration guide](docs/supabase.md). See [architecture and migration status](docs/architecture.md).
 
@@ -92,3 +92,7 @@ Run `npm test` for database, routing, scheduling and simulated interface tests. 
 Local dispatch uses an Australian road snapshot dated 16 December 2026. The local server provides an Australia-wide offline overview with road detail on zoom. Scroll over the map to zoom about the pointer, drag to pan or resize using the side handles. Double-click a handle to reset it. **Fit map** returns to the active jobs. For routing, new depots load roads within a square reaching 34 km in each direction. Off-map freight can be saved but stays unassigned. To move regions, start with an empty day. Existing Brisbane plans use the original 12 December 2026 road snapshot. Distances include the return leg. Arrival estimates use travel time, pickup waits and stop service allowances. Pickup windows are enforced and preferred delivery windows generate warnings. Planning currently uses a 06:00–18:00 day, a 20-minute turnaround and a maximum of three runs per vehicle. The optimiser uses a heuristic. Confirm loading, route suitability and heavy-vehicle access independently. No live GPS, traffic, closures or driver app integration.
 
 [Brisbane road database](assets/brisbane.json.gz) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via [BBBike](https://download.bbbike.org/osm/bbbike/Brisbane/). Derived database under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Download it from **Road estimates**. See the [Lucide and Feather licences](assets/LICENSE-lucide.txt).
+
+## Versioning
+
+Use `npm version <new-version> --no-git-tag-version` in the project root. The npm version hook updates this heading. Commit the README, package manifest and lockfile together. After the PR merges and CI passes, tag the merged commit. The version test checks all three files.
