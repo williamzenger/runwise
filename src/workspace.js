@@ -124,7 +124,7 @@ export function persist(day) {
     });
   return queue;
 }
-export async function switchDay(target) {
+export async function switchDay(target, extra = {}) {
   await queue;
-  if (!failure) location.assign("/Runwise.html?date=" + encodeURIComponent(target));
+  if (!failure) location.assign("/Runwise.html?" + new URLSearchParams({ date: target, ...extra }));
 }

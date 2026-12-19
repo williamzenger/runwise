@@ -134,6 +134,7 @@ function sheet(r) {
               o.id +
               " · " +
               o.kind +
+              (o.failure ? " · Failed" : o.completedAt ? " · Completed" : "") +
               '</button><span class="small">' +
               windowLabel(o) +
               "</span></div>" +
@@ -164,6 +165,9 @@ function sheet(r) {
         " min service</span><b>Est. finish " +
         formatTime(g.leave) +
         "</b></div>" +
+        (g.remaining
+          ? '<p class="small muted">Remaining after stop · ' + escapeHtml(g.remaining) + "</p>"
+          : "") +
         (edit && c.stops.length > 1
           ? '<div class="row">' +
             (i ? button("up", "ArrowUp", "Earlier", "compact", g[0].id) : "") +
@@ -281,7 +285,10 @@ function adjust(r) {
           )
           .join("");
       const available = db.orders.filter(
-        (o) => !preview.ids.includes(o.id) && (!assigned(o.id) || assigned(o.id).id === r.id),
+        (o) =>
+          !o.cancelled &&
+          !preview.ids.includes(o.id) &&
+          (!assigned(o.id) || assigned(o.id).id === r.id),
       );
       $("editAvailable").innerHTML = available.length
         ? field(
@@ -353,6 +360,9 @@ function setTiming(r) {
       (r.extra || 0) === t.extra
     )
       return error("Change a setting before saving a revision.");
+    if (r.ids.some((id) => db.orders.some((o) => o.id === id && (o.completedAt || o.failure))))
+      return error("This run already has recorded outcomes.");
+    t.driverAtPublish = c.v.driver;
     t.version = (r.version || 1) + 1;
     t.lastEdit = t.updatedAt = new Date().toISOString();
     t.edits = [

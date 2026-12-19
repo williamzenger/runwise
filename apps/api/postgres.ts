@@ -1,3 +1,4 @@
+import { restorePrivateFields } from "./access.ts";
 import { validatePublication } from "../../packages/validation/publish.ts";
 import { defaults as rosterDefaults } from "../../src/roster.js";
 import { requireContacts, type Plan } from "../../packages/validation/day.ts";
@@ -8,7 +9,12 @@ export interface Db {
 }
 export type Identity = { org: string; user: string };
 export const denied = () => Object.assign(new Error("Access denied"), { statusCode: 403 });
-export async function scoped<T>(q: Query, who: Identity, write: boolean, fn: () => Promise<T>) {
+export async function scoped<T>(
+  q: Query,
+  who: Identity,
+  write: boolean,
+  fn: (role: string) => Promise<T>,
+) {
   const role = (
     await q("select role from runwise.memberships where org=$1 and user_id=$2 for share", [
       who.org,
@@ -19,7 +25,7 @@ export async function scoped<T>(q: Query, who: Identity, write: boolean, fn: () 
     throw denied();
   await q("set local role runwise_api");
   await q("select set_config('runwise.org',$1,true)", [who.org]);
-  return fn();
+  return fn(role);
 }
 export async function read(q: Query, org: string, day: string) {
   const args = [org, day];
@@ -71,11 +77,13 @@ export async function save(
   rev: number,
   data: Plan,
   importRevision?: number,
+  role?: string,
 ) {
   const { org, user } = who;
   await q("select id from runwise.organisations where id=$1 for update", [org]);
   const old = await read(q, org, day);
   if (old.revision !== rev) return null;
+  if (role) restorePrivateFields(data, old.data, role);
   if (!importRevision) {
     requireContacts(data, old.data);
     validatePublication(data, old.data);
@@ -152,6 +160,7 @@ function defaults(p: Plan) {
     depot: p.depot,
     company: p.company,
     dispatcher: p.dispatcher,
+    staff: p.staff,
     drivers: p.drivers,
     trailers: p.trailers,
   });

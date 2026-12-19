@@ -183,7 +183,7 @@ function card(r) {
 }
 function board() {
   const runs = db.runs.filter((r) => !!r.pub === (ui.runTab === "Published"));
-  const un = db.orders.filter((o) => !assigned(o.id)).length;
+  const un = db.orders.filter((o) => !o.cancelled && !assigned(o.id)).length;
   return (
     '<div class="mobileOnly tabs">' +
     ["freight", "map", "runs"]

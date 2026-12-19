@@ -2116,3 +2116,17 @@ aside .nav {
     width: 100%;
   }
 }
+
+.hoursRow {
+  display:grid;
+  grid-template-columns: 1.1fr 1fr 1fr 1fr;
+  align-items:center;
+  gap:14px;
+  padding:10px 0;
+  border-bottom:1px solid #e5e9f1;
+}
+.hoursRow .field { min-width:0; }
+@media(max-width:600px){
+  .hoursRow {grid-template-columns: 1fr 1fr;}
+  .hoursRow .check {grid-area:1/2;}
+}

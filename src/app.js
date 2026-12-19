@@ -23,6 +23,7 @@ import { board } from "./dispatch.js";
 import { freight } from "./freight.js";
 import { fit, setupMap } from "./map.js";
 
+import { recordChanges } from "./history.js";
 function sidebar() {
   const nav = (id, iconName, name, num) =>
     '<button class="nav ' +
@@ -170,6 +171,7 @@ function commit(fn, msg, opts = {}) {
   else ui.hist.push(clone(db));
   if (ui.hist.length > 24) ui.hist.shift();
   fn();
+  if (live && !opts.regionChange) recordChanges(ui.hist.at(-1), db, ui.lastAction);
   setDepot(db.depot);
   closeModal();
   ui.picked.clear();

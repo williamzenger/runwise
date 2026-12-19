@@ -1,3 +1,5 @@
+import { team } from "./team.ts";
+import { visibleDay } from "./access.ts";
 import { createWorkspace } from "./onboarding.ts";
 import { validatePublication } from "../../packages/validation/publish.ts";
 import Fastify from "fastify";
@@ -75,6 +77,17 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
     if (!entry) throw denied();
     scope.set(req, { user, org: entry.org });
   });
+  app.route({
+    method: ["GET", "POST"],
+    url: "/api/team",
+    handler: async (req) => {
+      const who = scope.get(req);
+      if (!pg || !who) throw denied();
+      return pg.transaction((q) =>
+        team(q, who, req.method === "GET" ? undefined : (req.body ?? null)),
+      );
+    },
+  });
   app.post("/api/organisations", async (req, reply) => {
     const user = founders.get(req);
     if (!pg || !user) throw denied();
@@ -112,9 +125,10 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
       if (req.method === "GET")
         return pg
           ? pg.transaction((q) =>
-              scoped(q, who, false, async () => {
+              scoped(q, who, false, async (role) => {
                 await q("select id from runwise.organisations where id=$1 for share", [who.org]);
-                return read(q, who.org, day);
+                const result = await read(q, who.org, day);
+                return { ...result, data: visibleDay(result.data, role) };
               }),
             )
           : db!.read(day);
@@ -122,7 +136,7 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
       let version;
       if (pg)
         version = await pg.transaction((q) =>
-          scoped(q, who, true, () => save(q, who, day, revision, data)),
+          scoped(q, who, true, (role) => save(q, who, day, revision, data, undefined, role)),
         );
       else {
         const prev = db!.read(day);

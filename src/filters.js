@@ -4,7 +4,7 @@ import { ui } from "./state.js";
 function filtered() {
   return db.orders.filter(
     (o) =>
-      (ui.page !== "dispatch" || !assigned(o.id)) &&
+      (ui.page !== "dispatch" || (!o.cancelled && !assigned(o.id))) &&
       (!ui.filter.sub || ui.filter.sub === o.sub) &&
       (!ui.filter.tl || o.tl) &&
       (!ui.filter.ov || o.ov) &&
@@ -34,7 +34,7 @@ function filtered() {
 }
 function selectable(o) {
   let r = assigned(o.id);
-  return !(r?.lock || r?.pub);
+  return !(o.cancelled || r?.lock || r?.pub);
 }
 
 export { filtered, selectable };

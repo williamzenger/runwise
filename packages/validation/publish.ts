@@ -12,7 +12,17 @@ export function validatePublication(data: Plan, old: Plan) {
     const was = old.runs.find((v) => v.id === r.id);
     const jobs = r.ids.map((id) => data.orders.find((o) => o.id === id)!);
     const previous = r.ids.map((id) => old.orders.find((o) => o.id === id));
-    if (isDeepStrictEqual(was, r) && isDeepStrictEqual(jobs, previous)) continue;
+    // Recording a stop outcome remains possible even after a breakdown.
+    const dispatchFields = (o: (typeof jobs)[number] | undefined) => {
+      if (!o) return null;
+      const { history, failure, completedAt, ...fields } = o;
+      return fields;
+    };
+    if (
+      isDeepStrictEqual(was, r) &&
+      isDeepStrictEqual(jobs.map(dispatchFields), previous.map(dispatchFields))
+    )
+      continue;
     const v = equipment(
       data,
       data.vehicles.find((x) => x.id === r.v),
@@ -39,6 +49,6 @@ export function validatePublication(data: Plan, old: Plan) {
         reject();
       if (o.kind === "Delivery") move(o, 1);
     }
-    for (const o of jobs) move(o, o.kind === "Pickup" ? 1 : -1);
+    for (const o of jobs) if (!o.failure) move(o, o.kind === "Pickup" ? 1 : -1);
   }
 }

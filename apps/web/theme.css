@@ -27,3 +27,24 @@
   display: grid;
   gap: 7px;
 }
+.accountField {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.accountField .inp[aria-invalid="true"] {
+  border-color: #dc5960;
+  background: #fffafb;
+}
+.accountField .inp[aria-invalid="true"]:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px #de394719;
+}
+.fieldHint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #b42332;
+  font-size: 13px;
+  line-height: 1.4;
+}

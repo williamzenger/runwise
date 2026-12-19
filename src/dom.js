@@ -58,7 +58,6 @@ const search = () =>
   escapeHtml(ui.q) +
   '"></label>';
 const flags = (o) =>
-  (o.failure ? tag("Failed", "red") : "") +
   (o.offNetwork ? tag("Outside local map", "amber") : "") +
   (o.tl ? tag("Tail lift", "amber", "ArrowUp") : "") +
   (o.forklift ? tag("Forklift on site", "green") : "") +

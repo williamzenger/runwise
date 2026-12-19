@@ -23,6 +23,8 @@ export function remember(o, changes = {}) {
     c = { key: siteKey(o), closing: {}, reports: [] };
     list.push(c);
   }
+  // A one-off job must not overwrite a confirmed site profile.
+  if (c.confirmedProfile && !Object.keys(changes).length) return c;
   Object.assign(
     c,
     { name, addr, sub, state, postcode, lat, lon, phone, person, forklift, pj },

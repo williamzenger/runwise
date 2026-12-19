@@ -1,10 +1,12 @@
+import { portalRole } from "../../src/request.js";
 import { Fragment, type ReactNode } from "react";
 import { Info, Pencil, Check, Route } from "lucide-react";
 import { Button } from "../../packages/ui/button";
 import type { Plan } from "../../packages/validation/day";
 import * as model from "../../src/model.js";
 import { nextStep } from "../../src/setup.js";
-import { cloud } from "../../src/workspace.js";
+import { due, driverInfo } from "../../src/staff.js";
+import { cloud, date } from "../../src/workspace.js";
 import { equipment } from "../../src/roster.js";
 import { limits } from "../../src/fleet-import.js";
 interface Vehicle {
@@ -16,6 +18,8 @@ interface Vehicle {
   trailer?: string;
   cap?: number;
   service?: string;
+  expiry?: string;
+  repairNotes?: string;
   odometer?: number;
   type: string;
   kg?: number;
@@ -30,13 +34,25 @@ interface Day extends Omit<Plan, "vehicles" | "customers" | "trailers"> {
   orders: Plan["orders"];
   runs: Plan["runs"];
   off: string[];
-  trailers: { id: string; body: string; rego: string; cap: number; off: boolean }[];
+  trailers: {
+    id: string;
+    body: string;
+    rego: string;
+    cap: number;
+    off: boolean;
+    service?: string;
+    expiry?: string;
+    repairNotes?: string;
+  }[];
   customers?: {
     key: string;
     name: string;
     addr: string;
     sub: string;
     preference: string;
+    person?: string;
+    phone?: string;
+    closed?: string[];
     closing: Record<string, string>;
     reports: { comment: string }[];
   }[];
@@ -80,7 +96,11 @@ function Vehicles({ day }: { day: Day }) {
       {day.vehicles.map((vehicle) => {
         const v: Vehicle = equipment(day, vehicle);
         const runs = day.runs.filter((r) => r.v === v.id);
+        const alerts = [due(v.expiry, date, "Rego"), due(v.service, date, "Service")].filter(
+          Boolean,
+        );
         const details = [
+          v.repairNotes,
           v.rego,
           v.service && "Service " + v.service,
           v.odometer != null && v.odometer + " km",
@@ -104,6 +124,12 @@ function Vehicles({ day }: { day: Day }) {
                 {v.driver || "Unassigned"} · {v.type}
                 <br />
                 {details}
+                {alerts.length > 0 && (
+                  <>
+                    <br />
+                    <span className="tag red">{alerts.join(" · ")}</span>
+                  </>
+                )}
               </>
             }
           >
@@ -180,16 +206,33 @@ export function Management({ screen }: { screen: string }) {
           </Action>
           {d.drivers.map((driver, i) => {
             const leave = d.leave.includes(driver);
+            const { profile: p } = driverInfo(d, driver);
+            const alert = due(p.expiry, date, "Licence");
             return (
               <Row
                 key={driver}
                 name={driver}
                 desc={
-                  leave
-                    ? "On leave"
-                    : d.vehicles.find((v) => v.driver === driver)?.id || "Available"
+                  <>
+                    {[
+                      leave
+                        ? "On leave"
+                        : d.vehicles.find((v) => v.driver === driver)?.id || "Available",
+                      p.licence,
+                      p.area,
+                      p.phone,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}{" "}
+                    {alert && <span className="tag red">{alert}</span>}
+                  </>
                 }
               >
+                {portalRole !== "dispatcher" && (
+                  <Action go="staffProfile" id={i}>
+                    Profile
+                  </Action>
+                )}
                 <Action go="leave" id={i}>
                   {leave ? "Return" : "On leave"}
                 </Action>
@@ -210,6 +253,11 @@ export function Management({ screen }: { screen: string }) {
               name={t.id + " · " + t.body}
               desc={[
                 t.rego,
+                t.expiry && "Rego " + t.expiry,
+                t.service && "Service " + t.service,
+                due(t.expiry, date, "Rego"),
+                due(t.service, date, "Service"),
+                t.repairNotes,
                 t.cap + " PLT",
                 d.vehicles.find((v) => v.trailer === t.id)?.id || "Unassigned",
                 t.off ? "Offline" : "Available",
@@ -240,13 +288,19 @@ export function Management({ screen }: { screen: string }) {
               name={c.name}
               desc={[
                 c.addr + ", " + c.sub,
+                c.person,
+                c.phone,
                 c.preference,
+                c.closed?.length && "Closed " + c.closed.join(", "),
                 ...Object.entries(c.closing).map(([day, t]) => day + " before " + t),
                 c.reports.at(-1)?.comment,
               ]
                 .filter(Boolean)
                 .join(" · ")}
             >
+              <Action go="addSite" id={c.key}>
+                Add address
+              </Action>
               <Action go="client" id={c.key}>
                 Preferences
               </Action>
@@ -285,9 +339,20 @@ export function Management({ screen }: { screen: string }) {
                         name={id}
                         desc={model.orderById(id).name + " · " + model.runTitle(r)}
                       >
-                        <Action go="fail" id={id}>
-                          Report failure
-                        </Action>
+                        {model.orderById(id).completedAt ? (
+                          <span className="tag green">Completed</span>
+                        ) : model.orderById(id).failure ? (
+                          <span className="tag red">Failed</span>
+                        ) : (
+                          <>
+                            <Action go="completeJob" id={id}>
+                              Complete
+                            </Action>
+                            <Action go="fail" id={id}>
+                              Report failure
+                            </Action>
+                          </>
+                        )}
                       </Row>
                     )),
                   )}

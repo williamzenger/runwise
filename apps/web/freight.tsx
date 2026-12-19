@@ -100,7 +100,14 @@ const columns: ColumnDef<Job>[] = [
       return (
         <span
           className={
-            "tag " + (status === "Published" ? "green" : status === "Assigned" ? "blue" : "")
+            "tag " +
+            (["Failed", "Cancelled"].includes(status)
+              ? "red"
+              : ["Published", "Completed"].includes(status)
+                ? "green"
+                : status === "Assigned"
+                  ? "blue"
+                  : "")
           }
         >
           {status}
@@ -126,19 +133,21 @@ export function Freight() {
     <div className="freight column grow">
       <div className="freightHead between wrap">
         <div className="tabs scroll">
-          {["All", "Unassigned", "Assigned", "Published"].map((t) => (
-            <button
-              key={t}
-              className={"tab " + (ui.tab === t ? "on" : "")}
-              data-go="tab"
-              data-id={t}
-            >
-              {t}
-              <span className="count">
-                {all.filter((o) => t === "All" || assignmentStatus(o) === t).length}
-              </span>
-            </button>
-          ))}
+          {["All", "Unassigned", "Assigned", "Published", "Failed", "Completed", "Cancelled"].map(
+            (t) => (
+              <button
+                key={t}
+                className={"tab " + (ui.tab === t ? "on" : "")}
+                data-go="tab"
+                data-id={t}
+              >
+                {t}
+                <span className="count">
+                  {all.filter((o) => t === "All" || assignmentStatus(o) === t).length}
+                </span>
+              </button>
+            ),
+          )}
         </div>
         <div className="taskTypes" role="group" aria-label="Task type">
           {["Both", "Pickup", "Delivery"].map((t) => (

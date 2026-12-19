@@ -1,7 +1,11 @@
+import { portalRole } from "./request.js";
+import { staffDialog, saveStaff } from "./staff-dialog.js";
+import { combo, addressFields, wireAddress, readAddress } from "./address.js";
+import { router } from "./model.js";
 import { web } from "./view.js";
 import { db, vehicleById, orderById, assigned, runTitle } from "./model.js";
 import { bodies, pair, assignPair } from "./roster.js";
-import { weekdays, weekday, remember, suggestedHours } from "./customers.js";
+import { weekdays, weekday, customer, remember, suggestedHours } from "./customers.js";
 import {
   $,
   button as btn,
@@ -20,6 +24,18 @@ import { commit } from "./app.js";
 import { date } from "./workspace.js";
 import { fleetManager } from "./setup.js";
 
+const receivingTime = (id, selected) => {
+  const slots = Array.from(
+    { length: 96 },
+    (_, i) =>
+      String(Math.floor(i / 4)).padStart(2, "0") + ":" + String((i % 4) * 15).padStart(2, "0"),
+  );
+  if (selected && !slots.includes(selected)) {
+    slots.push(selected);
+    slots.sort();
+  }
+  return choice(id, slots, selected, "Unset");
+};
 const row = (name, desc, actions) =>
   '<div class="step wrap"><div class="grow"><b>' +
   h(name) +
@@ -48,7 +64,7 @@ export function drivers() {
             })
             .join(""),
     back() +
-      btn("fleetImport", "Upload", "Import CSV") +
+      (portalRole === "dispatcher" ? "" : btn("driverImport", "Upload", "Import CSV")) +
       btn("addDriver", "Plus", "Add driver", "primary"),
     "wide",
     "",
@@ -151,7 +167,7 @@ function clients() {
               ),
             )
             .join(""),
-    back(),
+    back() + btn("addSite", "Plus", "Add site", "primary"),
     "wide",
     "",
     "customers",
@@ -172,6 +188,42 @@ export function operations(a, id) {
   };
   try {
     switch (a) {
+      case "staffProfile":
+        staffDialog(id);
+        break;
+      case "saveStaffProfile":
+        saveStaff(id, drivers);
+        break;
+      case "maintenance": {
+        const asset = v;
+        modal(
+          "Maintenance · " + h(id),
+          field("Rego expiry", inp("expires", asset.expiry, "", "date")) +
+            field("Next service due", inp("dueDate", asset.service, "", "date")) +
+            field("Repair or service notes", inp("repairNotes", asset.repairNotes)) +
+            info(
+              "Reminders appear from 30 days before the due date. Use Offline to take equipment out of service.",
+            ),
+          ok("saveMaintenance", "Save maintenance", id),
+        );
+        break;
+      }
+      case "saveMaintenance": {
+        const changes = {
+          expiry: val("expires"),
+          service: val("dueDate"),
+          repairNotes: val("repairNotes"),
+        };
+        done(
+          () => {
+            Object.assign(v, changes);
+            (v.maintenance ??= []).push({ ...changes, day: date });
+          },
+          "Maintenance saved",
+          () => fleetManager("vehicles"),
+        );
+        break;
+      }
       case "profile": {
         modal(
           "Vehicle · " + h(id),
@@ -183,12 +235,19 @@ export function operations(a, id) {
                 v.driver,
                 v.trailer,
                 v.service && "Service " + v.service,
+                v.expiry && "Rego expires " + v.expiry,
+                v.repairNotes,
                 v.defect ? "Defect • offline" : v.prestart?.condition || "Pre-start pending",
               ]
                 .filter(Boolean)
                 .join(" · "),
             ),
           ) +
+            (v.maintenance || [])
+              .slice()
+              .reverse()
+              .map((m) => row(m.day, [m.service, m.repairNotes].filter(Boolean).join(" · "), ""))
+              .join("") +
             "<br><h3>Pre-start history</h3>" +
             ((v.inspections || [])
               .slice()
@@ -201,7 +260,9 @@ export function operations(a, id) {
                 ),
               )
               .join("") || "<p>No inspections yet.</p>"),
-          back() + btn("pre", "Plus", "Pre-start", "primary", id),
+          back() +
+            btn("maintenance", "", "Maintenance", "", id) +
+            btn("pre", "Plus", "Pre-start", "primary", id),
         );
         break;
       }
@@ -244,6 +305,9 @@ export function operations(a, id) {
           "Semi-trailer",
           field("Trailer ID", inp("trId", id, "ST01", "text", id ? "disabled" : "")) +
             field("Rego", inp("trPlate", t?.rego)) +
+            field("Rego expiry", inp("trExpiry", t?.expiry, "", "date")) +
+            field("Next service due", inp("trService", t?.service, "", "date")) +
+            field("Repair notes", inp("trRepair", t?.repairNotes)) +
             field("Body type", choice("body", bodies, t?.body)) +
             field("Pallet spaces", inp("trCap", t?.cap ?? 22, "", "number", 'min="1"')) +
             '<label class="check"><input type="checkbox" id="trLift" ' +
@@ -268,6 +332,9 @@ export function operations(a, id) {
           id: code,
           rego: val("trPlate").toUpperCase(),
           body: val("body"),
+          expiry: val("trExpiry"),
+          service: val("trService"),
+          repairNotes: val("trRepair"),
           cap,
           tl: $("trLift").checked,
         };
@@ -360,9 +427,20 @@ export function operations(a, id) {
         );
         break;
       }
+      case "completeJob":
+        if (!assigned(id)?.pub || o.failure || o.completedAt)
+          throw Error("This job is not pending.");
+        done(
+          () => {
+            o.completedAt = new Date().toISOString();
+          },
+          "Job completed",
+          pda,
+        );
+        break;
       case "fail":
         modal(
-          "Delivery failure · " + id,
+          o.kind + " failure · " + id,
           field("Reason", choice("reason", ["Site closed", "No answer", "No access", "Other"])) +
             field("Driver comment", inp("comment", "", "Friday closing time is 13:30")) +
             field("Recurring closing day", choice("weekday", weekdays, weekday())) +
@@ -380,6 +458,7 @@ export function operations(a, id) {
         break;
       case "report": {
         const report = {
+          at: new Date().toISOString(),
           date,
           driver: vehicleById(assigned(id).v).driver,
           id,
@@ -392,10 +471,56 @@ export function operations(a, id) {
         done(
           () => {
             o.failure = report;
-            remember(o).reports.push(report);
+            const c = customer(o) || remember(o);
+            c.updated = Date.now();
+            c.reports.push(report);
           },
           "Feedback synced",
           clients,
+        );
+        break;
+      }
+      case "addSite": {
+        const c = db.customers?.find((x) => x.key === id) || {};
+        modal(
+          "Add customer site",
+          '<div class="formgrid">' +
+            combo("name", "Business", c.name, "Search nearby businesses") +
+            addressFields({}) +
+            field("Contact person *", inp("person")) +
+            field("Contact phone *", inp("phone", "", "", "tel")) +
+            '</div><div id="siteNotes"></div>',
+          ok("createSite", "Set preferences"),
+          "wide",
+        );
+        wireAddress({});
+        break;
+      }
+      case "createSite": {
+        const site = {
+          ...readAddress(),
+          name: val("name"),
+          phone: val("phone"),
+          person: val("person"),
+        };
+        if (
+          !site.name ||
+          !site.phone ||
+          !site.person ||
+          !site.addr ||
+          !site.sub ||
+          (!site.lat && !router.locate(site))
+        )
+          throw Error("Choose a street address and enter both contact fields.");
+        if (customer(site))
+          throw Error("This customer site already exists. Edit its preferences instead.");
+        let key;
+        done(
+          () => {
+            key = remember(site, { confirmedProfile: true }).key;
+          },
+          "Site saved",
+          () => operations("client", key),
         );
         break;
       }
@@ -420,27 +545,38 @@ export function operations(a, id) {
                 ),
               )
               .join("") +
-            field("Standing instructions", inp("pref", c.preference)) +
             '<div class="formgrid">' +
-            weekdays
-              .map((d) =>
-                field(
-                  d + " · closes",
-                  inp(
-                    d,
-                    last?.day === d && !last.confirmed && last.time
-                      ? last.time
-                      : c.closing[d] || "",
-                    "",
-                    "time",
-                  ),
-                ),
+            field("Contact person *", inp("sitePerson", c.person)) +
+            field("Contact phone *", inp("sitePhone", c.phone, "", "tel")) +
+            '<label class="check"><input type="checkbox" id="siteFL" ' +
+            mark(c.forklift) +
+            '>Forklift on site</label><label class="check"><input type="checkbox" id="sitePJ" ' +
+            mark(c.pj) +
+            ">Pallet jack required</label></div>" +
+            field("Standing instructions", inp("pref", c.preference)) +
+            '<div class="block"><h3>Weekly receiving hours</h3><p>Leave unknown hours blank. Early arrivals wait. Closed days and arrival at or after closing block dispatch.</p>' +
+            [...weekdays.slice(1), weekdays[0]]
+              .map(
+                (d) =>
+                  '<div class="hoursRow"><b>' +
+                  d +
+                  "</b>" +
+                  field("Opens", receivingTime("open" + d, c.opening?.[d])) +
+                  field(
+                    "Closes",
+                    receivingTime(
+                      d,
+                      last?.day === d && !last.confirmed && last.time ? last.time : c.closing[d],
+                    ),
+                  ) +
+                  '<label class="check"><input type="checkbox" id="closed' +
+                  d +
+                  '" ' +
+                  mark(c.closed?.includes(d)) +
+                  ">Closed</label></div>",
               )
               .join("") +
-            "</div>" +
-            info(
-              "Confirm the closing times above. Arrival at or after closing will block dispatch.",
-            ),
+            "</div>",
           ok("prefSave", "Confirm preferences", id),
           "wide",
         );
@@ -448,12 +584,31 @@ export function operations(a, id) {
       }
       case "prefSave": {
         const c = db.customers.find((c) => c.key === id);
+        const person = val("sitePerson"),
+          phone = val("sitePhone");
+        if (!person || !phone) throw Error("Both contact fields are required.");
+        const closed = weekdays.filter((d) => $("closed" + d).checked);
+        const openDays = weekdays.filter((d) => !closed.includes(d));
+        for (const d of openDays)
+          if (val("open" + d) && val(d) && val("open" + d) >= val(d))
+            throw Error(d + ": closing time must follow opening.");
         done(
           () => {
+            Object.assign(c, {
+              confirmedProfile: true,
+              person,
+              phone,
+              closed,
+              pj: $("sitePJ").checked,
+              forklift: $("siteFL").checked,
+              opening: Object.fromEntries(
+                openDays.filter((d) => val("open" + d)).map((d) => [d, val("open" + d)]),
+              ),
+            });
             c.preference = val("pref");
-            c.closing = Object.fromEntries(weekdays.filter((d) => val(d)).map((d) => [d, val(d)]));
+            c.closing = Object.fromEntries(openDays.filter((d) => val(d)).map((d) => [d, val(d)]));
             c.updated = Date.now();
-            if (c.reports.length) c.reports.at(-1).confirmed = true;
+            for (const report of c.reports) report.confirmed = true;
           },
           "Preferences saved",
           clients,

@@ -1,3 +1,5 @@
+import { Team, roles } from "./access";
+import { portalRole } from "../../src/request.js";
 import { Booking, Depot, type FormData } from "./forms";
 import { Management } from "./management";
 import { createRoot, type Root } from "react-dom/client";
@@ -26,7 +28,8 @@ import DOMPurify from "dompurify";
 import { ui } from "../../src/state.js";
 import * as model from "../../src/model.js";
 import { planningDay } from "../../src/utils.js";
-import { status, setupComplete, useCloud } from "../../src/workspace.js";
+import { due } from "../../src/staff.js";
+import { date, status, setupComplete, useCloud } from "../../src/workspace.js";
 import { nextStep } from "../../src/setup.js";
 import { installView } from "../../src/view.js";
 import { Dispatch } from "./dispatch";
@@ -50,11 +53,18 @@ function Sidebar({ client }: { client?: SupabaseClient }) {
       company?: string;
       dispatcher?: string;
       depot?: unknown;
+      vehicles?: { expiry?: string; service?: string; defect?: boolean }[];
+      trailers?: { expiry?: string; service?: string; defect?: boolean }[];
+      staff?: { expiry?: string }[];
       customers?: { reports: { confirmed: boolean }[] }[];
     };
     depot: { sub: string; state?: string; postcode?: string };
   } = model;
   const guide = nextStep();
+  const fleetDue = [...(db.vehicles || []), ...(db.trailers || [])].filter(
+    (x) => x.defect || due(x.expiry, date, "Rego") || due(x.service, date, "Service"),
+  ).length;
+  const driverDue = (db.staff || []).filter((x) => due(x.expiry, date, "Licence")).length;
   const pending = db.customers?.filter(
     (c: { reports: { confirmed: boolean }[] }) => c.reports.at(-1) && !c.reports.at(-1)?.confirmed,
   ).length;
@@ -98,9 +108,20 @@ function Sidebar({ client }: { client?: SupabaseClient }) {
         >
           <Icon className="ic" size={19} />
           <span>{name}</span>
+          {id === "vehicles" && fleetDue > 0 && (
+            <span className="count" title="Maintenance, rego or defect">
+              {fleetDue}
+            </span>
+          )}
+          {id === "drivers" && driverDue > 0 && (
+            <span className="count" title="Licence expiry">
+              {driverDue}
+            </span>
+          )}
           {id === "customers" && !!pending && <span className="count">{pending}</span>}
         </button>,
       ])}
+      <Team />
       <div className="grow" />
       <div className="navDivider" />
       {!setupComplete && guide.n >= 0 && (
@@ -114,7 +135,7 @@ function Sidebar({ client }: { client?: SupabaseClient }) {
           <UserRound size={18} />
         </span>
         <div className="grow ell">
-          <b>{db.dispatcher || "Dispatcher"}</b>
+          <b>{roles[portalRole] || db.dispatcher || "Dispatcher"}</b>
           <small className="ell" style={{ display: "block" }}>
             {db.company || "Local workspace"}
           </small>

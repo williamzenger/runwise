@@ -58,7 +58,8 @@ function mapData() {
     });
     if (c.back) lines.push({ r, leg: c.back, ret: true });
   }
-  if (!ui.focusRun) for (let o of db.orders) if (!o.offNetwork && !assigned(o.id)) pts.push({ o });
+  if (!ui.focusRun)
+    for (let o of db.orders) if (!o.offNetwork && !o.cancelled && !assigned(o.id)) pts.push({ o });
   return { pts, lines };
 }
 function fit() {

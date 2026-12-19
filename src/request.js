@@ -1,5 +1,7 @@
 let authorize;
-export function configureApi(fn) {
+export let portalRole = "local";
+export function configureApi(fn, role = "local") {
+  portalRole = role;
   authorize = fn;
 }
 export async function apiFetch(path, options) {
