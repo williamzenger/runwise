@@ -1,3 +1,4 @@
+import { createWorkspace } from "./onboarding.ts";
 import { validatePublication } from "../../packages/validation/publish.ts";
 import Fastify from "fastify";
 import { DatabaseSync } from "node:sqlite";
@@ -34,6 +35,7 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
     if (code === 500) console.error("Server request failed", e.code ?? e.name);
     reply.code(code).send({ error: code === 409 ? "Conflict" : "Request failed" });
   });
+  const founders = new WeakMap<object, string>();
   const scope = new WeakMap<object, Identity>();
   app.addHook("onRequest", async (req, reply) => {
     reply.headers({
@@ -54,6 +56,11 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
     const { data, error } = await auth.auth.getUser(token);
     if (error || !data.user) throw denied();
     const user = data.user.id;
+    if (req.url === "/api/organisations" && req.method === "POST") {
+      if (!data.user.email_confirmed_at) throw denied();
+      founders.set(req, user);
+      return;
+    }
     const memberships = await pg.transaction(
       async (q) =>
         (
@@ -67,6 +74,11 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
     const entry = memberships.find((m) => m.org === req.headers["x-organisation"]);
     if (!entry) throw denied();
     scope.set(req, { user, org: entry.org });
+  });
+  app.post("/api/organisations", async (req, reply) => {
+    const user = founders.get(req);
+    if (!pg || !user) throw denied();
+    return reply.code(201).send(await pg.transaction((q) => createWorkspace(q, user, req.body)));
   });
   app.get("/api/status", async () => ({
     service: "runwise",

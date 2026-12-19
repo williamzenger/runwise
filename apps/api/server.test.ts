@@ -1,3 +1,4 @@
+import { createWorkspace } from "./onboarding.ts";
 import { it, expect } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
@@ -23,6 +24,21 @@ it("relational roundtrip, row policies, cross-company denial, role checks and ro
         const q: Query = (s, v) => t.query(s, v);
         return scoped(q, who, write, () => fn(q));
       });
+    const founder = crypto.randomUUID();
+    const create = (input: unknown) =>
+      db.transaction((t) => createWorkspace((s, v) => t.query(s, v), founder, input));
+    await expect(create({ name: "Test", role: "owner" })).rejects.toThrow();
+    const workspace = await create({ name: "  Example Freight  " });
+    expect(workspace.name).toBe("Example Freight");
+    expect(
+      (
+        await db.query("select role from runwise.memberships where org=$1 and user_id=$2", [
+          workspace.org,
+          founder,
+        ])
+      ).rows,
+    ).toEqual([{ role: "owner" }]);
+    await expect(create({ name: "Duplicate" })).rejects.toThrow("Already a member");
     const data = {
       ...empty,
       vehicles: [{ id: "HR1", driver: "A", cap: 14 }],

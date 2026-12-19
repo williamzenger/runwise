@@ -1,7 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { deepStrictEqual, ok } from "node:assert";
+import { ok } from "node:assert";
+import { isDeepStrictEqual } from "node:util";
 import { Day } from "../../packages/validation/day.ts";
 import { read, save, scoped, type Query } from "./postgres.ts";
 import { connect } from "./connection.ts";
@@ -64,8 +65,16 @@ async function migrate(q: Query) {
       if (profiles.length) expected.customers = profiles;
       else delete expected.customers;
       const actual = await read(q, who.org, String(row.day));
-      deepStrictEqual(actual.data, expected);
-      deepStrictEqual(actual.revision, Number(row.revision));
+      // SQLite and hosted PostgreSQL can collate site keys differently.
+      // Compare profiles by key. Preserve all operational sequence ordering.
+      if (profiles.length) {
+        const bySite = (a: { key: string }, b: { key: string }) =>
+          a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+        expected.customers = [...profiles].sort(bySite);
+        actual.data.customers?.sort(bySite);
+      }
+      ok(isDeepStrictEqual(actual.data, expected), "Migration mismatch for " + row.day);
+      ok(actual.revision === Number(row.revision), "Revision mismatch for " + row.day);
     }
   });
 }

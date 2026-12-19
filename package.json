@@ -11,7 +11,8 @@
     "test": "node --test tests/*.test.js && vitest run apps/api",
     "test:e2e": "playwright test",
     "db:verify": "tsx apps/api/migrate.ts",
-    "db:import": "tsx --env-file-if-exists=.env apps/api/migrate.ts --apply"
+    "db:import": "tsx --env-file-if-exists=.env apps/api/migrate.ts --apply",
+    "db:check": "tsx --env-file=.env apps/api/check.ts"
   },
   "engines": {
     "node": ">=22.16"

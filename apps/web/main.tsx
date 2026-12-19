@@ -48,6 +48,8 @@ async function open(org?: string) {
 }
 function Session() {
   const { data, error } = useQuery({ queryKey: ["session"], queryFn: bootstrap });
+  const [register, setRegister] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const selected = data?.members?.find((m) => m.org === sessionStorage.getItem("runwise.org"))?.org;
   useEffect(() => {
@@ -65,8 +67,67 @@ function Session() {
         <p>Connection unavailable. Check the API and reload.</p>
       ) : data?.members ? (
         <>
-          <h2>Choose your organisation</h2>
-          {!data.members.length && <p>Ask your administrator for dispatcher access.</p>}
+          {data.members.length ? (
+            <h2>Choose your organisation</h2>
+          ) : (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (busy) return;
+                const name = String(new FormData(e.currentTarget).get("organisation")).trim();
+                setBusy(true);
+                try {
+                  const {
+                    data: { session },
+                  } = await client!.auth.getSession();
+                  if (!session) throw Error();
+                  const res = await fetch("/api/organisations", {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      Authorization: "Bearer " + session.access_token,
+                    },
+                    body: JSON.stringify({ name }),
+                  });
+                  if (res.status === 409) {
+                    setMessage(
+                      "You already belong to an organisation. Ask your administrator for portal access.",
+                    );
+                    return;
+                  }
+                  if (!res.ok) throw Error();
+                  const { org } = await res.json();
+                  sessionStorage.setItem("runwise.org", org);
+                  location.reload();
+                } catch {
+                  setMessage(
+                    "Could not create the workspace. Confirm your email and check your connection.",
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <h2>Set up your organisation</h2>
+              <p>
+                Creating a new workspace makes you its owner. If your company already uses Runwise,
+                ask your administrator for access.
+              </p>
+              <label>
+                Company name
+                <input
+                  className="inp"
+                  name="organisation"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  autoComplete="organization"
+                />
+              </label>
+              <Button disabled={busy}>Create workspace</Button>
+              <span role="alert">{message}</span>
+            </form>
+          )}
           {data.members.map((m) => (
             <Button key={m.org} onClick={() => open(m.org)}>
               {m.name} · {m.role}
@@ -78,15 +139,35 @@ function Session() {
           onSubmit={async (e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
-            const { error } = await client!.auth.signInWithPassword({
-              email: String(form.get("email")),
-              password: String(form.get("password")),
-            });
-            if (error) setMessage("Unable to sign in. Check your email and password.");
-            else location.reload();
+            if (busy) return;
+            setBusy(true);
+            setMessage("");
+            try {
+              const credentials = {
+                email: String(form.get("email")).trim(),
+                password: String(form.get("password")),
+              };
+              const result = register
+                ? await client!.auth.signUp(credentials)
+                : await client!.auth.signInWithPassword(credentials);
+              if (result.error) throw Error();
+              if (result.data.session) location.reload();
+              else {
+                setRegister(false);
+                setMessage("Check your email for a confirmation link, then sign in.");
+              }
+            } catch {
+              setMessage(
+                register
+                  ? "Could not register. Check your email and password or contact your administrator."
+                  : "Unable to sign in. Check your email and password.",
+              );
+            } finally {
+              setBusy(false);
+            }
           }}
         >
-          <h2>Sign in to dispatch</h2>
+          <h2>{register ? "Create your account" : "Sign in to dispatch"}</h2>
           <label>
             Email
             <input className="inp" name="email" type="email" required autoComplete="email" />
@@ -98,10 +179,24 @@ function Session() {
               type="password"
               name="password"
               required
-              autoComplete="current-password"
+              autoComplete={register ? "new-password" : "current-password"}
+              minLength={register ? 8 : undefined}
             />
           </label>
-          <Button type="submit">Sign in</Button>
+          <Button type="submit" disabled={busy}>
+            {register ? "Register" : "Sign in"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setRegister(!register);
+              setMessage("");
+            }}
+          >
+            {register ? "Back to sign in" : "Create an account"}
+          </Button>
           <span role="alert">{message}</span>
         </form>
       )}

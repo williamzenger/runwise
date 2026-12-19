@@ -103,3 +103,38 @@ test("working day across management, freight, dispatch, publishing, PDF and relo
   await expect(page.locator("[data-go=addJobs]").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("cloud onboarding requests only the company name with a verified session", async ({
+  page,
+}) => {
+  await page.route("**/api/status", (route) =>
+    route.fulfill({
+      json: { mode: "supabase", url: "https://fixture.supabase.co", key: "sb_publishable_fixture" },
+    }),
+  );
+  await page.route("https://fixture.supabase.co/**", (route) => route.abort());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await expect(page.getByRole("button", { name: "Register" })).toBeVisible();
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "sb-fixture-auth-token",
+      JSON.stringify({
+        access_token: "test-token",
+        refresh_token: "test-refresh",
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: "test-user" },
+      }),
+    ),
+  );
+  await page.route("**/api/memberships", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/organisations", async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer test-token");
+    expect(route.request().postDataJSON()).toEqual({ name: "Fixture Freight" });
+    await route.fulfill({ status: 409, json: {} });
+  });
+  await page.reload();
+  await page.getByLabel("Company name").fill("Fixture Freight");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("alert")).toContainText("already belong");
+});
