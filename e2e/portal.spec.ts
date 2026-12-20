@@ -1,7 +1,10 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
+// Deliberately use the same day in both scenarios to catch database leakage.
+const workingDay = "2026-12-20";
 test("fresh workspace can reach every primary control", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.clock.setFixedTime(new Date(workingDay + "T12:00:00"));
   await page.goto("/Runwise.html");
   await expect(page.getByRole("heading", { name: "Freight", exact: true })).toBeVisible({
     timeout: 20000,
@@ -35,7 +38,7 @@ test("working day across management, freight, dispatch, publishing, PDF and relo
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const date = "2026-12-20";
+  const date = workingDay;
   const { gunzipSync } = await import("node:zlib");
   const { readFileSync } = await import("node:fs");
   const model = await import("../src/model.js");

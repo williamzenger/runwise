@@ -1,5 +1,4 @@
-import { test, expect } from "@playwright/test";
-test.use({ baseURL: "http://127.0.0.1:18768" });
+import { test, expect } from "./fixtures";
 test("driver signature, return, dispatcher sync, site import and recovery", async ({
   page,
   request,
@@ -89,20 +88,6 @@ test("driver signature, return, dispatcher sync, site import and recovery", asyn
       .poll(() => image.evaluate((img) => (img as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);
   await page.locator("[data-go=close]").first().click();
-  await page.route("**/api/addresses?*", (r) =>
-    r.fulfill({
-      json: [
-        {
-          addr: "56 Goburra Street",
-          sub: "Rocklea",
-          state: "QLD",
-          postcode: "4106",
-          lat: -27.54,
-          lon: 153.0,
-        },
-      ],
-    }),
-  );
   await page.locator("aside [data-id=customers]").click();
   await page.locator("[data-go=siteImport]").click();
   const csv =
