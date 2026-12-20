@@ -139,6 +139,16 @@ def authenticate(command):
     validate_claims(claims, command.split()[1])
 
 
+def configure(candidate, version):
+    # Compose resolves its default .env beside the -f file on the pilot host.
+    (candidate / "deploy/.env").write_text("RUNWISE_RELEASE=" + version + "\n")
+    config = json.loads(compose(candidate, "config", "--format", "json"))
+    portal = config["services"]["portal"]
+    if (portal.get("image") != "runwise-portal:latest"
+            or portal["environment"].get("RUNWISE_RELEASE") != version):
+        raise ValueError("Unexpected Compose image or release version")
+
+
 def main():
     os.umask(0o022)
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
@@ -175,8 +185,7 @@ def main():
                 (candidate / name).parent.mkdir(exist_ok=True)
                 shutil.copyfile(ROOT / "ops" / name, candidate / name)
             (candidate / ".release").write_text(version)
-            (candidate / ".env").write_text("RUNWISE_RELEASE=" + version + "\n")
-            compose(candidate, "config", "-q")
+            configure(candidate, version)
             if operation == "verify":
                 print("Package and deployment identity verified")
                 return

@@ -1,6 +1,7 @@
 name: runwise
 services:
   portal:
+    image: runwise-portal:latest
     build:
       context: ..
       dockerfile: deploy/Dockerfile

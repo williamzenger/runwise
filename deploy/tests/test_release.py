@@ -91,3 +91,12 @@ class Releases(unittest.TestCase):
         for name in claims:
             with self.assertRaises(ValueError):
                 release.validate_claims({**claims, name: "untrusted"}, self.version)
+
+    def test_compose_version_must_match_before_cutover(self):
+        (self.new / "deploy").mkdir()
+        self.compose.return_value = '{"services":{"portal":{"image":"runwise-portal:latest","environment":{"RUNWISE_RELEASE":"local"}}}}'
+        with self.assertRaises(ValueError):
+            release.configure(self.new, self.version)
+        self.assertIn(self.version, (self.new / "deploy/.env").read_text())
+        self.compose.return_value = self.compose.return_value.replace("local", self.version)
+        release.configure(self.new, self.version)
