@@ -383,13 +383,13 @@ export function Driver({ client }: { client?: SupabaseClient }) {
                         <h2>{j.name}</h2>
                         <a
                           href={
-                            "https://www.google.com/maps/search/?api=1&query=" +
-                            encodeURIComponent(address)
+                            "https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination=" +
+                            encodeURIComponent(address + ", Australia")
                           }
                           target="_blank"
                           rel="noreferrer"
                         >
-                          {address}
+                          Navigate · {address}
                         </a>
                         <p>
                           <a href={"tel:" + j.phone}>

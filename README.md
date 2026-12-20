@@ -1,6 +1,10 @@
-# Runwise 2.0.0-beta.1
+# Runwise 2.0.0-beta.2
 
 Standalone Australian freight dispatch portal. The v1.5.0 tag preserves the original application. This local preview uses React, TypeScript, Vite, Tailwind CSS, Fastify and SQLite. The optional PostgreSQL adapter and Supabase Auth integration are documented in [the configuration guide](docs/supabase.md). See [architecture and migration status](docs/architecture.md).
+
+## Phase 8 · Production releases
+
+[Release operations](docs/production.md) covers rehearsal, manual deployment from main, automatic application rollback and monitoring. Merging does not publish. Local development defaults to SQLite and rejects the pilot Supabase project.
 
 ## Phase 7 · Hosted pilot
 

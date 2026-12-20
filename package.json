@@ -1,6 +1,6 @@
 {
   "name": "runwise",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.2",
   "description": "Runwise dispatcher portal for local Australian freight",
   "private": true,
   "type": "module",

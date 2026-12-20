@@ -18,6 +18,7 @@ services:
       RUNWISE_MODE: supabase
       RUNWISE_CONTAINER: "1"
       RUNWISE_GEO_DIR: /geo
+      RUNWISE_RELEASE: ${RUNWISE_RELEASE:-local}
       PORT: "8780"
     volumes:
       - type: bind

@@ -1,0 +1,64 @@
+name: Deploy Production
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type VERIFY for rehearsal or DEPLOY to release main
+        default: VERIFY
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: runwise-production
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && (inputs.confirmation == 'DEPLOY' || inputs.confirmation == 'VERIFY')
+    uses: ./.github/workflows/ci.yml
+    with:
+      package: true
+  deploy:
+    needs: verify
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      release: ${{ steps.publish.outputs.release }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: production
+      url: https://runwise.wilzen.duckdns.org
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: portal
+          path: .local
+      - run: npm ci && npx playwright install --with-deps chromium
+      - name: Publish tested package and verify portal
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST: ${{ inputs.confirmation }}
+          RUNWISE_SSH_KEY: ${{ secrets.RUNWISE_SSH_KEY }}
+          RUNWISE_KNOWN_HOSTS: ${{ secrets.RUNWISE_KNOWN_HOSTS }}
+        run: bash deploy/publish.sh
+  record:
+    needs: deploy
+    if: needs.deploy.outputs.release != ''
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record successful deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.deploy.outputs.release }}
+        run: gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --generate-notes
