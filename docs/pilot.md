@@ -1,6 +1,6 @@
 # Runwise pilot guide
 
-Use synthetic jobs first. Start with one depot, a dispatcher, two drivers and one observer. Keep the current dispatch process available until the field trial is signed off. The Mac servers listen on loopback. A phone cannot reach them directly. A managed HTTPS deployment with its own test environment is still required for a field trial.
+Use synthetic jobs first. Start with one depot, a dispatcher, two drivers and one observer. Keep the current dispatch process available until the field trial is signed off. The Mac servers listen on loopback. A phone cannot reach them directly. Use the [hosted pilot](hosting.md) for field checks. The pilot shares the Sydney database with local Supabase mode.
 
 ## Rehearse on this Mac
 

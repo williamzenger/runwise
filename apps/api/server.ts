@@ -1,3 +1,5 @@
+import { Graphs } from "./graphs.ts";
+import { verifyPilot } from "./hosting.ts";
 import { applyCommand, Command, driverView, guardEvents } from "./pilot.ts";
 import { team } from "./team.ts";
 import { visibleDay } from "./access.ts";
@@ -14,8 +16,14 @@ import { networkAt } from "../../scripts/network.js";
 import { Change, requireContacts } from "../../packages/validation/day.ts";
 import { connect } from "./connection.ts";
 import { scoped, read, save, denied, type Identity } from "./postgres.ts";
-export function server(origin: string, file: string, mode = process.env.RUNWISE_MODE || "sqlite") {
+export function server(
+  origin: string,
+  file: string,
+  mode = process.env.RUNWISE_MODE || "sqlite",
+  pilotOrg?: string,
+) {
   if (!["sqlite", "supabase"].includes(mode)) throw Error("Invalid RUNWISE_MODE");
+  if (pilotOrg && mode !== "supabase") throw Error("Pilot requires Supabase");
   const app = Fastify({ bodyLimit: 16000000 });
   const cloud = mode === "supabase";
   const auth = cloud
@@ -27,9 +35,11 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
     : null;
   const pg = cloud ? connect(process.env.DATABASE_URL || "") : null;
   const db = cloud ? null : openStore(file);
+  const graphs = pilotOrg ? new Graphs() : null;
   let tiles: DatabaseSync | undefined;
   app.addHook("onClose", async () => {
     db?.close();
+    graphs?.close();
     tiles?.close();
     await pg?.close();
   });
@@ -37,6 +47,19 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
     const code = e instanceof z.ZodError ? 422 : e.statusCode || 500;
     if (code === 500) console.error("Server request failed", e.code ?? e.name);
     reply.code(code).send({ error: code === 409 ? "Conflict" : "Request failed" });
+  });
+  app.get("/healthz", async () => ({ ok: true }));
+  let lastReady = 0;
+  app.get("/readyz", async (_req, reply) => {
+    if (pilotOrg && pg && Date.now() - lastReady > 15000) {
+      try {
+        await verifyPilot(pg, pilotOrg);
+        lastReady = Date.now();
+      } catch {
+        return reply.code(503).send({ ok: false });
+      }
+    }
+    return { ok: true };
   });
   const founders = new WeakMap<object, string>();
   const scope = new WeakMap<object, Identity>();
@@ -46,6 +69,16 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
       "x-content-type-options": "nosniff",
       "cache-control": "no-store",
     });
+    if (pilotOrg)
+      reply.headers({
+        "referrer-policy": "no-referrer",
+        "strict-transport-security": "max-age=86400",
+        "permissions-policy": "microphone=(), fullscreen=(self)",
+        "content-security-policy":
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' " +
+          process.env.SUPABASE_URL +
+          "; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+      });
     if (
       req.headers.host !== new URL(origin).host ||
       (req.headers.origin && req.headers.origin !== origin)
@@ -54,6 +87,7 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
     if (!req.url.startsWith("/api/") || req.url === "/api/status") return;
     if (req.method !== "GET" && req.headers.origin !== origin) throw denied();
     if (!auth || !pg) return;
+    if (pilotOrg && req.url.split("?")[0] === "/api/organisations") throw denied();
     const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     if (!token) throw denied();
     const { data, error } = await auth.auth.getUser(token);
@@ -64,12 +98,13 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
       founders.set(req, user);
       return;
     }
+    if (pilotOrg && !data.user.email_confirmed_at) throw denied();
     const memberships = await pg.transaction(
       async (q) =>
         (
           await q(
-            "select m.org,m.role,o.name from runwise.memberships m join runwise.organisations o on m.org=o.id where user_id=$1",
-            [user],
+            "select m.org,m.role,o.name from runwise.memberships m join runwise.organisations o on m.org=o.id where user_id=$1 and ($2::uuid is null or m.org=$2)",
+            [user, pilotOrg ?? null],
           )
         ).rows,
     );
@@ -92,11 +127,12 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
   });
   app.post("/api/organisations", async (req, reply) => {
     const user = founders.get(req);
-    if (!pg || !user) throw denied();
+    if (pilotOrg || !pg || !user) throw denied();
     return reply.code(201).send(await pg.transaction((q) => createWorkspace(q, user, req.body)));
   });
   app.get("/api/status", async () => ({
     service: "runwise",
+    inviteOnly: !!pilotOrg,
     mode,
     ...(cloud ? { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_PUBLISHABLE_KEY } : {}),
   }));
@@ -189,9 +225,13 @@ export function server(origin: string, file: string, mode = process.env.RUNWISE_
     };
   });
   app.get("/api/addresses", async (req) => search(req.query));
-  app.get("/api/network", async (req) => {
-    const { lat, lon } = req.query as any;
-    return networkAt(+lat, +lon);
+  app.get("/api/network", async (req, reply) => {
+    const { lat, lon } = z
+      .object({ lat: z.coerce.number().min(-45).max(-9), lon: z.coerce.number().min(95).max(169) })
+      .parse(req.query);
+    if (!graphs) return networkAt(lat, lon);
+    const body = await graphs.get(lat, lon);
+    return reply.type("application/json").header("Content-Encoding", "gzip").send(body);
   });
   app.get("/api/map/:level/:x/:y", async (req, reply) => {
     const key = req.url.slice(9);

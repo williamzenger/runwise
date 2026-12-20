@@ -35,13 +35,15 @@ async function bootstrap() {
           ? "valid"
           : "expired",
     };
-  if (!session) return { local: false };
+  const inviteOnly = status.inviteOnly === true;
+  if (!session) return { local: false, inviteOnly };
   const response = await fetch("/api/memberships", {
     headers: { Authorization: "Bearer " + session.access_token },
   });
   if (!response.ok) throw Error("Session unavailable");
   return {
     local: false,
+    inviteOnly,
     members: (await response.json()) as { org: string; name: string; role: string }[],
   };
 }
@@ -209,6 +211,11 @@ function Session() {
         <>
           {data.members.length ? (
             <h2>Choose your organisation</h2>
+          ) : data.inviteOnly ? (
+            <p>
+              This pilot is invitation only. Ask your dispatcher or manager to link your verified
+              email to the pilot organisation.
+            </p>
           ) : (
             <form
               onSubmit={async (e) => {
@@ -368,18 +375,20 @@ function Session() {
           <Button type="submit" disabled={busy}>
             {register ? "Register" : "Sign in"}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() => {
-              setMismatch(false);
-              setRegister(!register);
-              setMessage("");
-            }}
-          >
-            {register ? "Back to sign in" : "Create an account"}
-          </Button>
+          {!data?.inviteOnly && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setMismatch(false);
+                setRegister(!register);
+                setMessage("");
+              }}
+            >
+              {register ? "Back to sign in" : "Create an account"}
+            </Button>
+          )}
           <span role="alert">{message}</span>
         </form>
       )}

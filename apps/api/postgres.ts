@@ -10,6 +10,19 @@ export interface Db {
 }
 export type Identity = { org: string; user: string };
 export const denied = () => Object.assign(new Error("Access denied"), { statusCode: 403 });
+// Pilot RLS permits reading but never updating the owner. PostgreSQL applies
+// UPDATE policies to FOR SHARE too. Only mutable memberships need a row lock.
+export async function memberRole(q: Query, who: Identity) {
+  return (
+    await q(
+      `select coalesce(
+  (select role from runwise.memberships where org=$1 and user_id=$2 for share),
+  (select role from runwise.memberships where org=$1 and user_id=$2 and role='owner')
+ ) as role`,
+      [who.org, who.user],
+    )
+  ).rows[0]?.role;
+}
 export async function scoped<T>(
   q: Query,
   who: Identity,
@@ -17,12 +30,7 @@ export async function scoped<T>(
   fn: (role: string) => Promise<T>,
   driverEndpoint = false,
 ) {
-  const role = (
-    await q("select role from runwise.memberships where org=$1 and user_id=$2 for share", [
-      who.org,
-      who.user,
-    ])
-  ).rows[0]?.role;
+  const role = await memberRole(q, who);
   if (
     !["owner", "manager", "dispatcher"].includes(role) &&
     !(driverEndpoint && role === "driver") &&

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { denied, type Identity, type Query } from "./postgres.ts";
+import { memberRole, denied, type Identity, type Query } from "./postgres.ts";
 const role = z.enum(["manager", "dispatcher", "viewer", "driver"]);
 const change = z.discriminatedUnion("action", [
   z.object({ action: z.literal("add"), email: z.email().max(254), role }).strict(),
@@ -8,14 +8,11 @@ const change = z.discriminatedUnion("action", [
 ]);
 export async function team(q: Query, who: Identity, input?: unknown) {
   const { org, user } = who;
+  const directory =
+    process.env.RUNWISE_DEPLOYMENT === "pilot" ? "runwise.pilot_directory" : "auth.users";
   if (input !== undefined)
     await q("select id from runwise.organisations where id=$1 for update", [org]);
-  const actor = (
-    await q("select role from runwise.memberships where org=$1 and user_id=$2 for share", [
-      org,
-      user,
-    ])
-  ).rows[0]?.role;
+  const actor = await memberRole(q, who);
   if (actor !== "owner" && actor !== "manager") throw denied();
   if (input !== undefined) {
     const op = change.parse(input);
@@ -23,7 +20,7 @@ export async function team(q: Query, who: Identity, input?: unknown) {
       op.action === "add"
         ? (
             await q(
-              "select id from auth.users where lower(email)=lower($1) and email_confirmed_at is not null and deleted_at is null",
+              `select id from ${directory} where lower(email)=lower($1) and email_confirmed_at is not null and deleted_at is null`,
               [op.email],
             )
           ).rows[0]?.id
@@ -62,7 +59,7 @@ export async function team(q: Query, who: Identity, input?: unknown) {
   }
   return (
     await q(
-      "select m.user_id as id,u.email,m.role,m.user_id=$2 as self from runwise.memberships m join auth.users u on u.id=m.user_id where m.org=$1 order by u.email",
+      `select m.user_id as id,u.email,m.role,m.user_id=$2 as self from runwise.memberships m join ${directory} u on u.id=m.user_id where m.org=$1 order by u.email`,
       [org, user],
     )
   ).rows;
