@@ -37,6 +37,8 @@ const order = z
     sub: z.string().min(1),
     items: z.array(item).min(1),
     cancelled: z.string().trim().min(1).optional(),
+    arrived: z.iso.datetime().optional(),
+    proof: z.literal(true).optional(),
     completedAt: z.iso.datetime().optional(),
     history: z
       .array(z.object({ by: z.string(), at: z.iso.datetime(), event: z.string() }))
@@ -59,6 +61,33 @@ const run = z.looseObject({
   ids: z.array(id),
   v: id,
   start: z.int().min(0).max(1439),
+  schedule: z
+    .object({
+      version: z.int().positive(),
+      back: z.int().nonnegative(),
+      visits: z.array(z.array(id)),
+      breaks: z
+        .array(
+          z.object({
+            kind: z.enum(["Rest", "Lunch"]),
+            at: z.int().nonnegative(),
+            minutes: z.union([z.literal(15), z.literal(30)]),
+          }),
+        )
+        .max(2),
+    })
+    .optional(),
+  pauses: z
+    .array(
+      z.object({
+        kind: z.enum(["Rest", "Lunch"]),
+        from: z.iso.datetime(),
+        until: z.iso.datetime().optional(),
+      }),
+    )
+    .optional(),
+  started: z.iso.datetime().optional(),
+  returned: z.iso.datetime().optional(),
   pub: z.boolean().optional(),
   version: z.int().positive().optional(),
 });
@@ -76,6 +105,7 @@ export const Day = z
           licence: z.enum(["", "C", "LR", "MR", "HR", "HC", "MC"]),
           expiry: z.union([z.iso.date(), z.literal("")]),
           standard: standard.optional(),
+          driverAccount: z.uuid().optional(),
           aliases: z.array(z.string()).optional(),
         }),
       )
@@ -97,6 +127,7 @@ export const Day = z
     };
     const vehicles = unique(d.vehicles.map((v) => v.id)),
       orders = unique(d.orders.map((o) => o.id));
+    unique((d.staff || []).flatMap((p) => (p.driverAccount ? [p.driverAccount] : [])));
     unique((d.staff || []).map((p) => p.name));
     unique((d.shifts || []).map((p) => p.name));
     unique(

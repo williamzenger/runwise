@@ -22,7 +22,32 @@ function publishedGroups(r) {
   const boundaries = [0, ...r.additions.map((batch) => batch.offset), r.ids.length];
   return boundaries.slice(1).flatMap((end, i) => groups(r.ids.slice(boundaries[i], end)));
 }
+// Qualify against the original depot-to-depot estimate, never time added by a break.
+export function breakPlan(start, end, stops = []) {
+  return [
+    { kind: "Rest", limit: 330, minutes: 15 },
+    { kind: "Lunch", limit: 480, minutes: 30 },
+  ]
+    .filter((b) => end - start > b.limit)
+    .map(({ kind, limit, minutes }) => {
+      const target = start + limit;
+      // Prefer a completed visit within the preceding hour. Otherwise reserve time
+      // in the long segment without assuming a particular roadside location.
+      const gap = stops.find(
+        (g) => g.wait >= minutes && g.eta <= target && g.eta + g.wait - minutes >= target - 60,
+      );
+      const at = gap
+        ? Math.min(target, gap.eta + gap.wait - minutes)
+        : (stops.findLast((g) => g.leave <= target && g.leave >= target - 60)?.leave ?? target);
+      return { kind, at, minutes };
+    });
+}
 function calc(r) {
+  const base = calculate(r, []);
+  const plan = breakPlan(r.start, base.now, base.stops);
+  return plan.length ? calculate(r, plan) : base;
+}
+function calculate(r, plan) {
   const v = equipment(db, vehicleById(r.v)),
     a = byId(r),
     // An appended booking cannot silently become part of an earlier, possibly
@@ -75,6 +100,25 @@ function calc(r) {
     service = 0,
     flags = 0,
     metres = 0;
+  const breaks = [];
+  let rest = 0,
+    delay = 0;
+  function advance(delta, opening = null) {
+    let end = now + delta;
+    const waiting = opening !== null;
+    const baselineEnd = waiting ? Math.max(now - delay, opening) : end - delay;
+    while (breaks.length < plan.length) {
+      const next = plan[breaks.length];
+      const at = Math.max(now, next.at + (waiting ? 0 : delay));
+      if (at >= end) break;
+      breaks.push({ ...next, at });
+      rest += next.minutes;
+      delay += next.minutes;
+      end = waiting ? Math.max(end, at + next.minutes) : end + next.minutes;
+    }
+    delay = end - baselineEnd;
+    now = end;
+  }
   function travel(o) {
     const leg = router.roadLeg(last, o);
     if (!leg) {
@@ -88,7 +132,7 @@ function calc(r) {
     }
     const legMinutes = duration(leg, r);
     metres += leg.m;
-    now += legMinutes;
+    advance(legMinutes);
     drive += legMinutes;
     flags |= leg.flags;
     last = o;
@@ -100,13 +144,16 @@ function calc(r) {
     group.eta = now;
     const end = Math.min(...group.map((b) => (b.end ? minutes(b.end) : 1440))),
       start = Math.max(...group.map((b) => minutes(b.start)));
+    let opening = 0;
+    const previousRest = rest;
     for (const job of group) {
       const site = customer(job);
       if (site?.pj && !(v.pj ?? v.tl)) errs.push(job.id + " · site requires a pallet jack");
       if (site?.closed?.includes(weekday())) errs.push(job.id + " · closed on " + weekday());
-      now = Math.max(now, minutes(site?.opening?.[weekday()]));
+      opening = Math.max(opening, minutes(site?.opening?.[weekday()]));
     }
-    if (isPick(o)) now = Math.max(start, now);
+    if (isPick(o)) opening = Math.max(opening, start);
+    advance(Math.max(0, opening - now), opening);
     if (isPick(o) && now > end) errs.push("Pickup window missed · " + o.id);
     if (!isPick(o) && (start || end < 1440)) {
       const gap = Math.max(0, start - now, now - end);
@@ -120,7 +167,7 @@ function calc(r) {
       if (cutoff && now >= minutes(cutoff))
         errs.push(job.id + " · " + weekday() + " closing " + cutoff + " · arrive earlier");
     }
-    group.wait = now - group.eta;
+    group.wait = now - group.eta - (rest - previousRest);
     wait += group.wait;
     for (const b of group)
       for (const k in load) {
@@ -141,7 +188,7 @@ function calc(r) {
       sum(group, (b) => b.plt * 2) +
       (group.some((b) => b.tl || b.pj) ? 10 : 0);
     service += group.service;
-    now += group.service;
+    advance(group.service);
     group.leave = now;
   }
   const back = travel(depot);
@@ -157,6 +204,8 @@ function calc(r) {
     v,
     stops,
     drive,
+    breaks,
+    rest,
     service,
     wait,
     back,
@@ -228,6 +277,7 @@ function moveCheck(ids, id) {
   )
     return "Check the selected connotes.";
   const target = runById(id);
+  if (target?.returned) return "Run already returned to depot.";
   if (+id && !target) return "Run unavailable";
   if (target?.pub && ids.some((i) => assigned(i)))
     return "Only unassigned jobs can be added to a published run.";

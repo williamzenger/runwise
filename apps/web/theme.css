@@ -48,3 +48,144 @@
   font-size: 13px;
   line-height: 1.4;
 }
+
+.driverShell {
+  position: fixed;
+  inset: 0;
+  background: #f3f6fc;
+  color: #233453;
+  overflow: auto !important;
+  padding: 16px;
+  line-height: 1.6;
+}
+.driverShell > div {
+  max-width: 570px;
+  margin: auto;
+  padding-bottom: 60px;
+}
+.driverShell header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0;
+}
+.driverShell article {
+  padding: 18px;
+  background: white;
+  border-radius: 14px;
+  border: 1px solid #dee5f3;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+.driverShell strong,
+.driverShell a {
+  color: #1854ca;
+}
+.driverShell h2 {
+  font-size: 19px;
+  font-weight: 700;
+}
+.driverShell button,
+.driverShell input,
+.driverShell select,
+.driverShell textarea {
+  max-width: 100%;
+  padding: 10px;
+  border-radius: 9px;
+  margin: 6px 0;
+  font-size: 16px;
+}
+.driverShell button {
+  color: #1c55bd;
+  background: #e5edff;
+}
+.driverShell button.primary {
+  background: #215ed3;
+  color: white;
+  width: 100%;
+}
+.driverShell button:disabled {
+  opacity: 0.5;
+}
+.driverShell canvas {
+  width: 100%;
+  touch-action: none;
+  outline: 1px dashed #95aacd;
+  display: block;
+  margin: 8px 0;
+}
+.driverShell details,
+.driverShell [role="alert"] {
+  color: #ac3127;
+  padding-top: 12px;
+}
+.driverShell [role="alert"] {
+  position: sticky;
+  top: 0;
+  background: white;
+  padding: 12px;
+  z-index: 2;
+}
+.driverShell .planned {
+  background: #eef4ff;
+  padding: 10px 12px;
+  border-radius: 9px;
+  margin: 10px 0;
+  color: #204887;
+  font-variant-numeric: tabular-nums;
+}
+.driverShell .runTimeline details {
+  color: inherit;
+}
+.runTimeline summary {
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.runTimeline ol {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+.runTimeline li {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  font-size: 14px;
+}
+.runTimeline time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.runTimeline time small {
+  display: block;
+  color: #607496;
+}
+.runTimeline li span {
+  position: relative;
+  border-left: 2px solid #cfdef9;
+  padding: 0 0 18px 16px;
+}
+.runTimeline li span:before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #215ed3;
+}
+.runTimeline li:last-child span {
+  border-color: transparent;
+  padding-bottom: 0;
+}
+.runTimeline li:last-child span:before {
+  background: #068466;
+}
+.pauseControls {
+  display: flex;
+  gap: 8px;
+}
+.pauseControls button {
+  flex: 1;
+}

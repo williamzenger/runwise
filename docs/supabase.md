@@ -33,7 +33,7 @@ commit;
 4. Configure SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, DATABASE_URL and RUNWISE_MODE=supabase. Restart the API. Sign in and verify company selection, save and reload with synthetic records. Test a second organisation. Driver accounts cannot access the dispatcher portal. Viewer writes are rejected by the server. For this alpha owner, manager and dispatcher can operate on the same planning data. Additional membership provisioning is administrative. The client has no invitation or billing flow.
 5. The API verifies the token using Supabase Auth. It checks membership before setting the tenant context for the restricted role inside a transaction. This design requires trusted server credentials. Never give end users direct database access. If a company change is needed, sign out and back in.
 6. Only after separate approval for data transfer, set IMPORT_ORG_ID and IMPORT_OWNER_ID for an empty company and run `npm run db:import`. The command writes data to the configured PostgreSQL server. It rejects nonempty targets and checks the imported snapshots before commit. A failure rolls back the transaction. Keep diagnostics private. The importer leaves the original SQLite file in place.
-7. To return to local mode, set RUNWISE_MODE=sqlite and restart. Changes made in the cloud do not sync back. Preserve cloud data separately before switching. No hosted migration, deployment or cloud restore has been exercised yet.
+7. To return to local mode, set RUNWISE_MODE=sqlite and restart. Changes made in the cloud do not sync back. Preserve cloud data separately before switching. Hosted web deployment and cloud restore still require separate verification.
 
 ### Portal access and recovery
 
@@ -41,7 +41,7 @@ For the local cloud-backed server, allow `http://127.0.0.1:8767/Runwise.html?res
 
 A verified user with one portal membership opens it directly. Multiple memberships prompt for a selection unless this tab remembers one. Users with no memberships can ask their administrator to add their verified email and refresh the page.
 
-**Users & permissions** appears for owners and operations managers. Owners manage non-owner portal accounts. Managers can manage dispatcher and supervisor access only. Removing membership leaves the user's Supabase account and other companies intact. The dispatcher role edits operations without private driver profiles. The supervisor role uses the existing viewer role and receives a limited read-only day summary. Driver records are separate from portal accounts. SQLite remains a single-user tool.
+**Users & permissions** appears for owners and operations managers. Owners manage non-owner portal accounts. Managers can manage dispatcher, driver and supervisor access. Removing membership leaves the user's Supabase account and other companies intact. The dispatcher role edits operations without private driver profiles. The supervisor role uses the existing viewer role and receives a limited read-only day summary. Link verified Driver accounts to driver records in Drivers → Profile. Follow the [pilot guide](pilot.md). SQLite remains a single-user tool.
 
 ## Existing database with no migration history
 

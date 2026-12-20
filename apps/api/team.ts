@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { denied, type Identity, type Query } from "./postgres.ts";
-const role = z.enum(["manager", "dispatcher", "viewer"]);
+const role = z.enum(["manager", "dispatcher", "viewer", "driver"]);
 const change = z.discriminatedUnion("action", [
   z.object({ action: z.literal("add"), email: z.email().max(254), role }).strict(),
   z.object({ action: z.literal("update"), id: z.uuid(), role }).strict(),
@@ -38,7 +38,6 @@ export async function team(q: Query, who: Identity, input?: unknown) {
     if (
       id === user ||
       current === "owner" ||
-      current === "driver" ||
       (actor === "manager" && (current === "manager" || ("role" in op && op.role === "manager")))
     )
       throw denied();
@@ -63,7 +62,7 @@ export async function team(q: Query, who: Identity, input?: unknown) {
   }
   return (
     await q(
-      "select m.user_id as id,u.email,m.role,m.user_id=$2 as self from runwise.memberships m join auth.users u on u.id=m.user_id where m.org=$1 and m.role <> 'driver' order by u.email",
+      "select m.user_id as id,u.email,m.role,m.user_id=$2 as self from runwise.memberships m join auth.users u on u.id=m.user_id where m.org=$1 order by u.email",
       [org, user],
     )
   ).rows;

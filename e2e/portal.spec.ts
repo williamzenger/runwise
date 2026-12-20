@@ -1,7 +1,10 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
+// Deliberately use the same day in both scenarios to catch database leakage.
+const workingDay = "2026-12-20";
 test("fresh workspace can reach every primary control", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.clock.setFixedTime(new Date(workingDay + "T12:00:00"));
   await page.goto("/Runwise.html");
   await expect(page.getByRole("heading", { name: "Freight", exact: true })).toBeVisible({
     timeout: 20000,
@@ -35,7 +38,7 @@ test("working day across management, freight, dispatch, publishing, PDF and relo
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const date = "2026-12-20";
+  const date = workingDay;
   const { gunzipSync } = await import("node:zlib");
   const { readFileSync } = await import("node:fs");
   const model = await import("../src/model.js");
@@ -86,7 +89,7 @@ test("working day across management, freight, dispatch, publishing, PDF and relo
   await page.locator("[data-go=nav][data-id=dispatch]").click();
   await expect(page.locator(".runhead")).toHaveCount(3);
   await tap("adjust");
-  await page.locator("#extra").fill("1");
+  await page.locator("#extra").fill("110");
   await tap("setTiming");
   await expect(page.getByRole("heading", { name: /Run sheet/ })).toBeVisible();
   await tap("close");
@@ -96,6 +99,10 @@ test("working day across management, freight, dispatch, publishing, PDF and relo
   await tap("print");
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
   await expect(page.locator("#saveStatus")).toHaveText("Saved locally");
+  const published = await (await request.get("/api/driver/" + date)).json();
+  expect(
+    published.find((r: any) => r.run === 1).schedule.breaks.map((b: any) => b.minutes),
+  ).toEqual([15, 30]);
   await page.reload();
   await expect(page.locator("tbody tr")).toHaveCount(20);
   await page.locator("[data-go=nav][data-id=dispatch]").click();
@@ -398,6 +405,11 @@ test("owner adds a verified account through team controls and dispatcher cannot 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Freight", exact: true })).toBeVisible();
   await expect(page.getByText("Users & permissions")).toHaveCount(0);
+  role = "driver";
+  await page.route("**/api/driver/*", (r) => r.fulfill({ json: [] }));
+  await page.reload();
+  await expect(page.getByText("No published runs assigned for this date.")).toBeVisible();
+  await expect(page.locator("aside")).toHaveCount(0);
 });
 test("account fields show inline hints, focus the first error and clear on correction", async ({
   page,

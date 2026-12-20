@@ -9,6 +9,7 @@ export const roles: Record<string, string> = {
   manager: "Operations manager",
   dispatcher: "Dispatcher",
   viewer: "Operations supervisor · read only",
+  driver: "Driver · assigned runs",
 };
 type Member = { id: string; email: string; role: string; self: boolean };
 export function Team() {
@@ -160,8 +161,8 @@ export function Team() {
                   view driver profiles.
                 </p>
                 <p>
-                  Dispatchers can edit operations without private driver profiles. Supervisors see a
-                  read-only run and freight overview.
+                  Dispatchers can edit operations without private driver profiles. Drivers only see
+                  linked published runs. Supervisors see a read-only run and freight overview.
                 </p>
               </div>
             </div>

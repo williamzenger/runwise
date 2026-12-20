@@ -182,7 +182,10 @@ function freight() {
               "</button>"
             : "—") +
           "</td><td>" +
-          tag(assignmentStatus(o), r ? (r.pub ? "green" : "blue") : "") +
+          tag(
+            o.arrived && !o.completedAt && !o.failure ? "Arrived" : assignmentStatus(o),
+            r ? (r.pub ? "green" : "blue") : "",
+          ) +
           "</td><td>" +
           icon("ChevronRight", 15) +
           "</td></tr>"
@@ -248,7 +251,11 @@ function detail(o) {
   modal(
     o.id + " &nbsp; " + o.kind,
     '<div class="row wrap">' +
-      tag(assignmentStatus(o), r ? "blue" : "") +
+      tag(
+        o.arrived && !o.completedAt && !o.failure ? "Arrived" : assignmentStatus(o),
+        r ? "blue" : "",
+      ) +
+      (o.proof ? button("showProof", "", "View proof", "compact", o.id) : "") +
       flags(o) +
       '</div><div class="block"><h2>' +
       escapeHtml(o.name) +

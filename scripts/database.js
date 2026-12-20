@@ -50,7 +50,16 @@ export function openStore(file) {
     if (profiles.length) result.data.customers = profiles;
     return result;
   };
-  function save(day, revision, data, id = 1) {
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS delivery_proofs(day text,connote text,evidence text NOT NULL,PRIMARY KEY(day,connote))",
+  );
+  function proof(day, id) {
+    const row = sql
+      .prepare("select evidence from delivery_proofs where day=? and connote=?")
+      .get(day, id);
+    return row ? JSON.parse(row.evidence) : null;
+  }
+  function save(day, revision, data, id = 1, evidence = null) {
     const key = prefix(id) + day;
     if (
       !data ||
@@ -94,6 +103,10 @@ export function openStore(file) {
         sql.prepare("INSERT OR REPLACE INTO settings VALUES(?,?)").run(id, config(data));
       }
       if (data.runs.some((r) => r.pub)) sql.exec("UPDATE onboarding SET complete=1 WHERE id=1");
+      if (evidence)
+        sql
+          .prepare("insert into delivery_proofs values(?,?,?)")
+          .run(day, evidence.id, JSON.stringify(evidence));
       sql.exec("COMMIT");
       return revision + 1;
     } catch (e) {
@@ -101,5 +114,5 @@ export function openStore(file) {
       throw e;
     }
   }
-  return { read, save, close: () => sql.close() };
+  return { read, save, proof, close: () => sql.close() };
 }

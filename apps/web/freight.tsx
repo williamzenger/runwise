@@ -110,7 +110,7 @@ const columns: ColumnDef<Job>[] = [
                   : "")
           }
         >
-          {status}
+          {status === "Published" && c.row.original.arrived ? "Arrived" : status}
         </span>
       );
     },

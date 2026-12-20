@@ -89,6 +89,24 @@ function sheet(r) {
         "</p>"
       : "") +
     header +
+    (c.breaks.length
+      ? info(
+          "Planned breaks · " +
+            c.breaks
+              .map(
+                (b) =>
+                  b.kind +
+                  " " +
+                  formatTime(b.at) +
+                  "–" +
+                  formatTime(b.at + b.minutes) +
+                  " (" +
+                  b.minutes +
+                  " min)",
+              )
+              .join(" · "),
+        )
+      : "") +
     (r.lastEdit && r.lastEdit === r.updatedAt
       ? info("Run updated. Share this revision with the driver and withdraw the previous sheet.")
       : r.additions?.length
@@ -203,8 +221,8 @@ function sheet(r) {
   modal(
     runTitle(r) + " · Run sheet" + (r.pub ? " · v" + (r.version || 1) : ""),
     body,
-    (r.pub && !r.lock ? button("addJobs", "Plus", "Add jobs", "", r.id) : "") +
-      (!r.lock ? button("adjust", "Pencil", "Edit run", "", r.id) : "") +
+    (r.pub && !r.returned && !r.lock ? button("addJobs", "Plus", "Add jobs", "", r.id) : "") +
+      (!r.lock && !r.started ? button("adjust", "Pencil", "Edit run", "", r.id) : "") +
       (r.pub ? button("print", "Download", "Print A4 PDF", "", r.id) : "") +
       button("csvsheet", "Download", "Export CSV", "primary", r.id),
     "drawer etaSheet",
@@ -260,6 +278,9 @@ function adjust(r) {
         ["Stops / distance", c.stops.length + " / " + c.km + " km"],
         ["Return ETA", formatTime(c.now)],
         ["Driving / service / waiting", [c.drive, c.service, c.wait].join(" / ") + " min"],
+        ...(c.rest
+          ? [["Planned breaks", c.breaks.map((b) => b.kind + " " + b.minutes + " min").join(" · ")]]
+          : []),
       ]) + [...c.errs, ...c.warn].map((m) => info(escapeHtml(m), "amber")).join("");
   };
   for (const id of ["editVehicle", "depart", "buffer", "extra"]) $(id).oninput = update;
@@ -332,6 +353,7 @@ const timed = (r) => ({
   extra: +val("extra"),
 });
 function setTiming(r) {
+  if (r?.started) return error("Cannot reschedule a started run.");
   if (!r || r.lock) return error("This run cannot be edited.");
   const t = timed(r);
   if (!t.ids.length)
