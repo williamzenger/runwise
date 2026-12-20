@@ -1,17 +1,18 @@
-import { mkdirSync } from "node:fs";
+import { hosting, verifyIndexes } from "./hosting.ts";
 import { resolve } from "node:path";
 import serve from "@fastify/static";
 import { server } from "./server.ts";
-import { createServer } from "vite";
 const dev = process.argv.includes("--dev");
-const port = Number(process.env.PORT || 8766),
-  host = "127.0.0.1";
-const origin = process.env.APP_ORIGIN || "http://" + host + ":" + port;
-if (process.env.RUNWISE_MODE !== "supabase" && origin !== "http://" + host + ":" + port)
-  throw Error("SQLite is localhost only");
-mkdirSync(".local", { recursive: true, mode: 0o700 });
-const api = server(origin, process.env.RUNWISE_DB || resolve(".local/dispatch.sqlite"));
+const { port, host, origin, pilotOrg } = hosting(process.env, dev);
+if (pilotOrg) verifyIndexes(process.env.RUNWISE_GEO_DIR!);
+const api = server(
+  origin,
+  process.env.RUNWISE_DB || resolve(".local/dispatch.sqlite"),
+  process.env.RUNWISE_MODE,
+  pilotOrg,
+);
 if (dev) {
+  const { createServer } = await import("vite");
   const url = await api.listen({ host, port: 0 });
   const vite = await createServer({
     server: {
@@ -51,3 +52,11 @@ if (dev) {
   await api.listen({ host, port });
 }
 console.log("Runwise → " + origin + "/Runwise.html");
+
+if (!dev)
+  for (const signal of ["SIGINT", "SIGTERM"] as const)
+    process.once(signal, async () => {
+      const timer = setTimeout(() => process.exit(1), 15000);
+      timer.unref();
+      await api.close();
+    });

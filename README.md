@@ -2,6 +2,10 @@
 
 Standalone Australian freight dispatch portal. The v1.5.0 tag preserves the original application. This local preview uses React, TypeScript, Vite, Tailwind CSS, Fastify and SQLite. The optional PostgreSQL adapter and Supabase Auth integration are documented in [the configuration guide](docs/supabase.md). See [architecture and migration status](docs/architecture.md).
 
+## Phase 7 · Hosted pilot
+
+The [deployment guide](docs/hosting.md) covers the HTTPS portal, container, Australian indexes, invitation-only organisation access, verification and rollback. The hosted service runs independently of a development computer. The local steps below start a separate development service.
+
 ## Phase 6 · Pilot rehearsal
 
 Follow the [pilot guide](docs/pilot.md) for customer CSV import, driver logins, signed and photographic receipts, failed stops, recovery and trial checks. This beta runs locally with SQLite or a Supabase-backed API. The driver view requires a connection. The local servers do not provide public phone access.

@@ -476,3 +476,37 @@ test("registration requires matching passwords before sending one signup request
   expect(requests[0]).not.toHaveProperty("confirm");
   await expect(confirm).toHaveCount(0);
 });
+
+test("invitation-only pilot has no self-service registration or workspace creation", async ({
+  page,
+}) => {
+  await page.route("**/api/status", (r) =>
+    r.fulfill({
+      json: {
+        mode: "supabase",
+        inviteOnly: true,
+        url: "https://fixture.supabase.co",
+        key: "sb_publishable_fixture",
+      },
+    }),
+  );
+  await page.route("https://fixture.supabase.co/**", (r) => r.abort());
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByText("Create an account")).toHaveCount(0);
+  await page.route("**/api/memberships", (r) => r.fulfill({ json: [] }));
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "sb-fixture-auth-token",
+      JSON.stringify({
+        access_token: "test",
+        refresh_token: "test",
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: "test" },
+      }),
+    ),
+  );
+  await page.reload();
+  await expect(page.getByText(/This pilot is invitation only/)).toBeVisible();
+  await expect(page.getByText("Create workspace")).toHaveCount(0);
+});

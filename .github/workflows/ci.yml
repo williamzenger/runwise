@@ -16,3 +16,21 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Check hosted runtime without cloud credentials
+        run: |
+          bash deploy/package.sh
+          mkdir -p "$RUNNER_TEMP/runwise-app"
+          tar -xzf .local/portal.tar.gz -C "$RUNNER_TEMP/runwise-app"
+          cd "$RUNNER_TEMP/runwise-app"
+          docker build -t runwise-ci -f deploy/Dockerfile .
+          docker run --rm --network none --read-only runwise-ci node --input-type=module -e '
+            import { server } from "./apps/api/server.ts";
+            import { accessSync } from "node:fs";
+            accessSync("dist/index.html");
+            accessSync("scripts/network-worker.mjs");
+            accessSync("supabase/prod-ca-2021.crt");
+            const app = server("http://localhost", ":memory:", "sqlite");
+            const r = await app.inject({url:"/healthz",headers:{host:"localhost"}});
+            await app.close();
+            if (r.statusCode !== 200) process.exitCode = 1;
+          '

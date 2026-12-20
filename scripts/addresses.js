@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { homedir } from "node:os";
-export const localData = join(homedir(), ".runwise");
+export const localData = process.env.RUNWISE_GEO_DIR || join(homedir(), ".runwise");
 let index;
 const title = (s) => s.toLowerCase().replace(/(^|[ '-])\w/g, (c) => c.toUpperCase());
 const clean = (s) =>

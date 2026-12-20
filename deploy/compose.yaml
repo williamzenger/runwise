@@ -1,0 +1,45 @@
+name: runwise
+services:
+  portal:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    cpus: 2.5
+    stop_grace_period: 25s
+    env_file: ../../private/pilot.env
+    environment:
+      RUNWISE_DEPLOYMENT: pilot
+      RUNWISE_MODE: supabase
+      RUNWISE_CONTAINER: "1"
+      RUNWISE_GEO_DIR: /geo
+      PORT: "8780"
+    volumes:
+      - type: bind
+        source: ../../geo
+        target: /geo
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      edge:
+        aliases: [runwise-portal]
+    healthcheck:
+      test: ["CMD", "node", "deploy/health.mjs"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 15s
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+networks:
+  edge:
+    external: true
+    name: runwise_edge

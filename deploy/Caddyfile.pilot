@@ -1,0 +1,4 @@
+runwise.wilzen.duckdns.org {
+    encode zstd gzip
+    reverse_proxy runwise-portal:8780
+}
