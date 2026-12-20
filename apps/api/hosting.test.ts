@@ -55,3 +55,24 @@ it("exposes only public settings and denies anonymous work and workspace creatio
     vi.unstubAllEnvs();
   }
 });
+
+it("requires a separate matching project for local cloud development", () => {
+  const ref = "abcdefghijklmnopqrst";
+  const env = {
+    RUNWISE_MODE: "supabase",
+    RUNWISE_DEV_PROJECT: ref,
+    SUPABASE_URL: "https://" + ref + ".supabase.co",
+    DATABASE_URL: "postgresql://postgres:demo@db." + ref + ".supabase.co:5432/postgres",
+  };
+  expect(hosting({}, true).pilotOrg).toBeUndefined();
+  for (const dev of [true, false]) {
+    expect(hosting(env, dev).host).toBe("127.0.0.1");
+    for (const change of [
+      { RUNWISE_DEV_PROJECT: "" },
+      { DATABASE_URL: pilot.DATABASE_URL },
+      { DATABASE_URL: env.DATABASE_URL + "?host=other" },
+      { SUPABASE_URL: pilot.SUPABASE_URL },
+    ])
+      expect(() => hosting({ ...env, ...change }, dev)).toThrow();
+  }
+});

@@ -1,5 +1,12 @@
 name: Runwise
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_call:
+    inputs:
+      package:
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -19,6 +26,7 @@ jobs:
       - name: Check hosted runtime without cloud credentials
         run: |
           bash deploy/package.sh
+          python3 -m unittest discover -s deploy/tests
           mkdir -p "$RUNNER_TEMP/runwise-app"
           tar -xzf .local/portal.tar.gz -C "$RUNNER_TEMP/runwise-app"
           cd "$RUNNER_TEMP/runwise-app"
@@ -34,3 +42,10 @@ jobs:
             await app.close();
             if (r.statusCode !== 200) process.exitCode = 1;
           '
+      - uses: actions/upload-artifact@v7
+        if: inputs.package
+        with:
+          name: portal
+          path: .local/portal.tar.gz
+          if-no-files-found: error
+          retention-days: 3

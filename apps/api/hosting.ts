@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { DatabaseSync } from "node:sqlite";
 import { isAbsolute, join } from "node:path";
@@ -42,10 +43,42 @@ export function hosting(env: NodeJS.ProcessEnv, dev: boolean) {
     )
       throw Error("Check Sydney database and Supabase project pairing");
     const pilotOrg = z.uuid().parse(env.RUNWISE_PILOT_ORG);
-    return { origin, port, host: env.RUNWISE_CONTAINER === "1" ? "0.0.0.0" : host, pilotOrg };
+    return {
+      origin,
+      port,
+      host: env.RUNWISE_CONTAINER === "1" ? "0.0.0.0" : host,
+      pilotOrg,
+    };
   }
   if (env.RUNWISE_DEPLOYMENT || (env.APP_ORIGIN && env.APP_ORIGIN !== local))
     throw Error("Use RUNWISE_DEPLOYMENT=pilot for HTTPS hosting");
+  if (env.RUNWISE_MODE === "supabase") {
+    const ref = env.RUNWISE_DEV_PROJECT || "";
+    if (!/^[a-z0-9]{20}$/.test(ref) || env.SUPABASE_URL !== "https://" + ref + ".supabase.co")
+      throw Error("Set RUNWISE_DEV_PROJECT to a separate development project");
+    // Never connect the local portal to the Sydney pilot, even if .env was copied.
+    if (
+      createHash("sha256").update(env.SUPABASE_URL).digest("hex") ===
+      "64489c3a5377f8c56e95da75e88d6bff83b2d4c0ba9e0ad0d84443784f1da561"
+    )
+      throw Error("Production project blocked in local mode");
+    let db: URL;
+    try {
+      db = new URL(env.DATABASE_URL || "");
+    } catch {
+      throw Error("Invalid development database URL");
+    }
+    if (
+      !["postgres:", "postgresql:"].includes(db.protocol) ||
+      db.search ||
+      db.hash ||
+      !(
+        db.hostname === "db." + ref + ".supabase.co" ||
+        (db.hostname.endsWith(".pooler.supabase.com") && db.username.endsWith("." + ref))
+      )
+    )
+      throw Error("Development database must match RUNWISE_DEV_PROJECT");
+  }
   return { origin: local, port, host, pilotOrg: undefined };
 }
 
@@ -56,7 +89,9 @@ export function verifyIndexes(dir: string) {
     map: ["tiles"],
     roads: ["ways", "tiles", "signals", "turns", "places"],
   })) {
-    const db = new DatabaseSync(join(dir, file + ".sqlite"), { readOnly: true });
+    const db = new DatabaseSync(join(dir, file + ".sqlite"), {
+      readOnly: true,
+    });
     try {
       for (const table of tables) {
         if (!db.prepare("SELECT 1 FROM " + table + " LIMIT 1").get())

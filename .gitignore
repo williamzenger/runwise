@@ -13,3 +13,4 @@ Runwise-recovery-*.json
 !.env.example
 test-results/
 playwright-report/
+__pycache__/

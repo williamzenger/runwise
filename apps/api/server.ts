@@ -45,10 +45,22 @@ export function server(
   });
   app.setErrorHandler((e: any, _req, reply) => {
     const code = e instanceof z.ZodError ? 422 : e.statusCode || 500;
-    if (code === 500) console.error("Server request failed", e.code ?? e.name);
+    if (code >= 500)
+      console.error(
+        JSON.stringify({
+          event: "http_error",
+          status: code,
+          route: _req.routeOptions.url,
+          method: _req.method,
+          time: new Date().toISOString(),
+        }),
+      );
     reply.code(code).send({ error: code === 409 ? "Conflict" : "Request failed" });
   });
-  app.get("/healthz", async () => ({ ok: true }));
+  app.get("/healthz", async () => ({
+    ok: true,
+    release: process.env.RUNWISE_RELEASE || "local",
+  }));
   let lastReady = 0;
   app.get("/readyz", async (_req, reply) => {
     if (pilotOrg && pg && Date.now() - lastReady > 15000) {
@@ -56,6 +68,12 @@ export function server(
         await verifyPilot(pg, pilotOrg);
         lastReady = Date.now();
       } catch {
+        console.error(
+          JSON.stringify({
+            event: "readiness_failed",
+            time: new Date().toISOString(),
+          }),
+        );
         return reply.code(503).send({ ok: false });
       }
     }
@@ -134,7 +152,12 @@ export function server(
     service: "runwise",
     inviteOnly: !!pilotOrg,
     mode,
-    ...(cloud ? { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_PUBLISHABLE_KEY } : {}),
+    ...(cloud
+      ? {
+          url: process.env.SUPABASE_URL,
+          key: process.env.SUPABASE_PUBLISHABLE_KEY,
+        }
+      : {}),
   }));
   app.route({
     method: ["GET", "POST"],
@@ -227,7 +250,10 @@ export function server(
   app.get("/api/addresses", async (req) => search(req.query));
   app.get("/api/network", async (req, reply) => {
     const { lat, lon } = z
-      .object({ lat: z.coerce.number().min(-45).max(-9), lon: z.coerce.number().min(95).max(169) })
+      .object({
+        lat: z.coerce.number().min(-45).max(-9),
+        lon: z.coerce.number().min(95).max(169),
+      })
       .parse(req.query);
     if (!graphs) return networkAt(lat, lon);
     const body = await graphs.get(lat, lon);
@@ -236,7 +262,9 @@ export function server(
   app.get("/api/map/:level/:x/:y", async (req, reply) => {
     const key = req.url.slice(9);
     if (!/^[0-4]\/\d+\/-\d+$/.test(key)) return reply.code(400).send({});
-    tiles ??= new DatabaseSync(join(localData, "map.sqlite"), { readOnly: true });
+    tiles ??= new DatabaseSync(join(localData, "map.sqlite"), {
+      readOnly: true,
+    });
     const tile = tiles.prepare("select body from tiles where id=?").get(key);
     if (!tile) return [];
     return reply

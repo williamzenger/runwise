@@ -1,0 +1,20 @@
+name: Production Health
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */3 * * *"
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check public readiness and invitation policy
+        run: |
+          set -euo pipefail
+          probe() {
+            curl --fail --silent --show-error --max-time 12 --retry 2 "https://runwise.wilzen.duckdns.org/$1" | jq -e "$2" >/dev/null
+          }
+          probe healthz '.ok == true'
+          probe readyz '.ok == true'
+          probe api/status '.service == "runwise" and .mode == "supabase" and .inviteOnly == true'
