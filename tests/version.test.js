@@ -7,5 +7,9 @@ test("README and lockfile match the package version", () => {
   const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
   assert.equal(lock.version, version);
   assert.equal(lock.packages[""].version, version);
-  assert.equal(readFileSync("README.md", "utf8").split(/\r?\n/)[0], "# Runwise " + version);
+  const readme = readFileSync("README.md", "utf8");
+  const label = encodeURIComponent(version).replaceAll("-", "--");
+  assert.ok(
+    readme.includes(`/badge/version-${label}-2563eb?labelColor=172033" alt="Version ${version}"`),
+  );
 });

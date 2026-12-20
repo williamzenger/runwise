@@ -1,6 +1,21 @@
-# Runwise 2.0.0-beta.2
+<p align="center">
+  <img src="assets/runwise-truck.svg" width="184" alt="Blue Runwise freight truck">
+</p>
 
-Standalone Australian freight dispatch portal. The v1.5.0 tag preserves the original application. This local preview uses React, TypeScript, Vite, Tailwind CSS, Fastify and SQLite. The optional PostgreSQL adapter and Supabase Auth integration are documented in [the configuration guide](docs/supabase.md). See [architecture and migration status](docs/architecture.md).
+<h1 align="center">Runwise</h1>
+
+<p align="center"><strong>Plan the run. Dispatch the freight. Track every stop.</strong></p>
+
+<p align="center">
+  <a href="package.json"><img src="https://img.shields.io/badge/version-2.0.0--beta.2-2563eb?labelColor=172033" alt="Version 2.0.0-beta.2"></a>
+  <a href="#start-in-vs-code"><img src="https://img.shields.io/badge/Node.js-24-2563eb?labelColor=172033" alt="Node.js 24"></a>
+  <a href="docs/architecture.md"><img src="https://img.shields.io/badge/frontend-React-2563eb?labelColor=172033" alt="Frontend React"></a>
+  <a href="docs/supabase.md"><img src="https://img.shields.io/badge/database-Supabase-2563eb?labelColor=172033" alt="Hosted database Supabase"></a>
+</p>
+
+Runwise helps Australian freight teams turn the morning consignment list into delivery and pickup runs. Dispatchers can match loads to vehicles, check receiving hours and see when each driver is due back at the depot. Drivers can open directions, report failed stops and capture proof of delivery from their phones.
+
+[Get started locally](#start-in-vs-code) · [Explore the architecture](docs/architecture.md) · [Run a pilot](docs/pilot.md)
 
 ## Phase 8 · Production releases
 

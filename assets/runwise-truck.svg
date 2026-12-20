@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 200" role="img" aria-labelledby="title">
+  <title id="title">Runwise freight truck</title>
+  <defs>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#101f3a"/><stop offset="1" stop-color="#385478"/>
+    </linearGradient>
+    <linearGradient id="paint" x2="0" y2="1">
+      <stop stop-color="#418bff"/><stop offset="1" stop-color="#1451bf"/>
+    </linearGradient>
+    <g id="side" stroke="#102344" stroke-width="3" stroke-linejoin="round">
+      <rect x="62" y="143" width="25" height="41" rx="6" fill="#102344"/>
+      <path d="M69 164v15m6-15v15" stroke="#415674" stroke-width="2"/>
+      <path d="M64 66H39q-6 0-6 6v31q0 6 6 6h21" fill="none" stroke-width="5"/>
+      <rect x="26" y="71" width="15" height="31" rx="5" fill="#edf4fe"/>
+      <path d="M31 76v18" stroke="#9bb2d1" stroke-linecap="round"/>
+      <path d="M54 122H33m12 10H16m37 10H38" stroke="#498bfa" stroke-linecap="round"/>
+    </g>
+    <g id="lights" stroke="#102344" stroke-width="2.5">
+      <path d="M60 136h26l7 17H61z" fill="#ffe2a5"/>
+      <path d="M69 136v17h24l-7-17z" fill="white"/>
+      <path d="M68 128h14" stroke="white" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <ellipse cx="130" cy="184" rx="100" ry="4" fill="#91a8ca" opacity=".38"/>
+  <use href="#side"/><use href="#side" transform="translate(260) scale(-1 1)"/>
+  <g stroke="#102344" stroke-width="3.5" stroke-linejoin="round">
+    <rect x="47" y="13" width="166" height="142" rx="7" fill="#d2e0f3"/>
+    <path d="M54 20h152v104H54z" fill="#fff" stroke="#9db3d2" stroke-width="2"/>
+    <path d="M55 156V69l13-32q3-8 13-9 49-7 98 0 10 1 13 9l13 32v87z" fill="url(#paint)"/>
+    <path d="M64 54q66-9 132 0l7 12H57z" fill="#f0f6ff"/>
+    <path d="M69 71h122q6 0 6 6l2 30q-69 7-138 0l2-30q0-6 6-6z" fill="url(#glass)"/>
+    <path d="M97 73h18L83 107l-17-1zm25 0h6l-32 34h-6zm52 0h12l-33 36h-12z" fill="#a6caff" opacity=".27" stroke="none"/>
+    <path d="M77 104l39-5m30 5 39-5" stroke-linecap="round"/>
+    <rect x="53" y="155" width="154" height="13" rx="4" fill="#e5eefc"/>
+    <path d="M90 130h80l-10 29h-60z" fill="#102344"/>
+    <path d="M98 136h64m-62 8h60m-57 8h54" stroke="#738cab" stroke-width="2"/>
+    <rect x="114" y="158" width="32" height="10" rx="2" fill="#ffcc63" stroke-width="2"/>
+  </g>
+  <use href="#lights"/><use href="#lights" transform="translate(260) scale(-1 1)"/>
+  <path d="M115 36h9l4 7 5-7h6l-11 14zm20 14 9-14h6l-10 14z" fill="white"/>
+  <path d="M119 120h22" stroke="white" stroke-width="4" stroke-linecap="round"/>
+</svg>
